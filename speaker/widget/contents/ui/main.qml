@@ -175,7 +175,7 @@ PlasmoidItem {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: !root.paired ? "No Samsung Sound Tower is paired with this computer. Pair it in the Bluetooth settings."
-                        : root.problem === "busy" ? root.speakerName + " is taking orders from another device, such as the Samsung app on a phone. Close it there; this tries again by itself."
+                        : root.problem === "busy" ? root.speakerName + " refused the connection. Another device may be controlling it, such as the Samsung app on a phone. This tries again by itself."
                         : root.problem ? root.speakerName + " did not answer. This tries again by itself."
                         : root.speakerName + " is off or playing for another device. Its controls appear when it connects to this computer."
                 }

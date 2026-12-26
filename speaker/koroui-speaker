@@ -9,7 +9,7 @@ It only connects while the speaker is already connected to this computer, so it 
     koroui-speaker show       what the speaker says about itself
     koroui-speaker set KEY VALUE   volume 0-50, step -5..5, mute|bass on|off, light 1-5, colour rrggbb, effect NAME, key NAME
 """
-import os, queue, re, socket, sys, threading, time
+import os, queue, re, socket, struct, sys, threading, time
 
 from gi.repository import Gio, GLib
 
@@ -87,6 +87,65 @@ def decode(p):
     return {}
 
 
+# ---- Where the serial channel is. The speaker gives it a different number from time to time, so it is asked every time
+def element(d, i):
+    """One data element of the service list (Bluetooth SDP): its value and where the next one starts"""
+    kind, size = d[i] >> 3, d[i] & 7
+    i += 1
+    if kind == 0:
+        return None, i
+    n = 1 << size
+    if size > 4:
+        width = 1 << (size - 5)
+        n = int.from_bytes(d[i:i + width], "big")
+        i += width
+    body, end = d[i:i + n], i + n
+    if len(body) < n:
+        raise ValueError("cut off")
+    if kind in (6, 7):
+        found, j = [], 0
+        while j < n:
+            value, j = element(body, j)
+            found.append(value)
+        return found, end
+    return (body if kind in (3, 4) else int.from_bytes(body, "big")), end
+
+
+def serial_channel(data):
+    """The channel of the service "GAIA", or of the first serial service if none has that name. None without any"""
+    first = None
+    for record in element(data, 0)[0]:
+        about = dict(zip(record[::2], record[1::2]))
+        for protocol in about.get(4) or []:
+            if len(protocol) > 1 and protocol[0] == b"\0\x03":  # RFCOMM
+                if b"GAIA" in (about.get(0x100) or b""):
+                    return protocol[1]
+                first = first or protocol[1]
+    return first
+
+
+def ask_channel(mac):
+    with socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP) as s:
+        s.settimeout(8)
+        s.connect((mac, 1))
+        data, more = b"", b"\0"
+        for turn in range(1, 33):
+            # Every attribute of every service of the class "serial port" (1101)
+            want = b"\x35\x03\x19\x11\x01" + b"\xff\xff" + b"\x35\x05\x0a\0\0\xff\xff" + more
+            s.send(struct.pack(">BHH", 6, turn, len(want)) + want)
+            answer = s.recv(4096)
+            if len(answer) < 8 or answer[0] != 7:
+                break
+            n = answer[5] << 8 | answer[6]
+            data, more = data + answer[7:7 + n], answer[7 + n:]
+            if more[:1] in (b"", b"\0"):
+                break
+    try:
+        return serial_channel(data)
+    except (ValueError, IndexError, TypeError):
+        return None
+
+
 class Speaker:
     """The link. Orders are carried out one after another in a thread of their own"""
 
@@ -111,7 +170,8 @@ class Speaker:
         try:
             link = dial()
         except OSError as e:
-            self.tell(Connected=False, Problem="busy" if e.errno in (16, 104, 111, 112) else "link")
+            self.tell(Connected=False, Problem="busy" if e.errno in (16, 104, 111) else "link")
+            print("koroui-speaker: no link:", e, file=sys.stderr)
             return False
         self.link = link
         self.tell(Connected=True, Problem="")
@@ -295,10 +355,13 @@ class Finder:
             s = socket.socket(socket.AF_UNIX)
             s.connect(self.test)
             return s
+        channel = ask_channel(mac)
+        if not channel:
+            raise OSError("the speaker does not offer its serial service")
         s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
         s.settimeout(15)
         try:
-            s.connect((mac, 2))  # the serial service "GAIA" is on channel 2
+            s.connect((mac, channel))
         except OSError:
             s.close()
             raise
