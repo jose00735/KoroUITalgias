@@ -29,6 +29,8 @@ apply_feel() {
   p magiclamp true; p squash false; p slideback false; p morphingpopups false; [ -f "$STATE/blur" ] || p blur true; p slide false; p cupertinosurf_cube true
   kwriteconfig6 --file kwinrc --group Effect-magiclamp --key AnimationDuration 350
   kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "$ID"
+  # KWin keeps the title bar pictures of the icons it knew, unless it is told
+  dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null || true
   reload_kwin; sync_effects; apply_desktops
 }
 # Three desktops, with Ctrl+Alt+Left and Right as extra keys to switch. Done once, so later changes of yours stay

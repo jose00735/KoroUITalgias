@@ -575,7 +575,7 @@
       * under "search" rather than under the folder, and is left by navigating and by a redirection
 --- a/src/korobar.h
 +++ b/src/korobar.h
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,271 @@
 +// KoroUITalgias: what Finder and Explorer have around the files. Only used while one of its skins is on.
 +//   Cupertino Surf   a gray bar along the whole window: how much is here, and the size of the icons
 +//   KoroSeven        the details pane along the whole window, and the command bar under the address
@@ -595,6 +595,7 @@
 +#include <QMainWindow>
 +#include <QMenu>
 +#include <QPainter>
++#include <QPalette>
 +#include <QPointer>
 +#include <QSlider>
 +#include <QStatusBar>
@@ -710,6 +711,13 @@
 +            auto *button = action->objectName() == QLatin1String("view_redisplay") ? qobject_cast<QToolButton *>(bar->widgetForAction(action)) : nullptr;
 +            if (button) button->setToolButtonStyle(Qt::ToolButtonIconOnly);
 +        }
++        if (auto *dock = window->findChild<QWidget *>(QStringLiteral("infoDock"))) {
++            // The preview pane has the color of the details pane, not gray
++            QPalette pale = dock->palette();
++            pale.setColor(QPalette::Window, QColor("#f3f7fc"));
++            dock->setPalette(pale);
++            dock->setAutoFillBackground(true);
++        }
 +        // The symbols at the right end of the command bar have no text
 +        auto *commands = window->findChild<KToolBar *>(QStringLiteral("commandBar"));
 +        if (commands) {
@@ -731,6 +739,13 @@
 +                if (action->text().startsWith(i18nc("@action:intoolbar", "Organize")) && commands->widgetForAction(action)) commands->widgetForAction(action)->setObjectName(QStringLiteral("koroOrganize"));
 +            }
 +            commands->setMovable(false);
++            // Two rows, also when an arrangement from another skin is remembered. It is restored again when the window shows
++            auto rows = [window, commands] {
++                if (window->toolBarArea(commands) != Qt::TopToolBarArea) window->addToolBar(Qt::TopToolBarArea, commands);
++                if (!window->toolBarBreak(commands)) window->insertToolBarBreak(commands);
++            };
++            rows();
++            QTimer::singleShot(0, commands, rows);
 +            commands->setStyleSheet(QStringLiteral(
 +                "QToolBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbfdfe, stop:0.5 #ebf2fa, stop:0.51 #dfe9f5, stop:1 #dce7f5); border: 0; border-top: 1px solid #f7fafd; border-bottom: 1px solid #a5b7cc; padding: 2px 8px; spacing: 2px; }"
 +                "QToolButton { color: #1e395b; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 3px 9px; }"
@@ -843,7 +858,7 @@
  #include "dolphin_generalsettings.h"
  #include "dolphin_placespanelsettings.h"
  #include "dolphinplacesmodelsingleton.h"
-@@ -24,6 +26,8 @@
+@@ -24,9 +26,12 @@
  #include <KProtocolManager>
  
  #include <QIcon>
@@ -852,7 +867,11 @@
  #include <QMenu>
  #include <QMimeData>
  #include <QShowEvent>
-@@ -87,6 +91,86 @@
++#include <QTimer>
+ 
+ #include <Solid/StorageAccess>
+ 
+@@ -87,6 +92,128 @@
  
  PlacesPanel::~PlacesPanel() = default;
  
@@ -870,6 +889,31 @@
 +    KFilePlacesView::paintEvent(event);
 +    paintHeadings(event);
 +}
++
++// The strip left of the places, with the pictures of the headings
++class KoroStrip : public QWidget
++{
++public:
++    KoroStrip(QWidget *parent, const QList<std::pair<QRect, QString>> *icons)
++        : QWidget(parent)
++        , m_icons(icons)
++    {
++        setAttribute(Qt::WA_TransparentForMouseEvents);
++    }
++
++protected:
++    void paintEvent(QPaintEvent *event) override
++    {
++        QPainter painter(this);
++        painter.fillRect(event->rect(), Qt::white);
++        for (const auto &[rect, name] : *m_icons) {
++            QIcon::fromTheme(name).paint(&painter, rect);
++        }
++    }
++
++private:
++    const QList<std::pair<QRect, QString>> *const m_icons;
++};
 +
 +// KoroUITalgias: the headings of Finder (bold and gray) and Explorer (black, with a picture) over the ones KDE draws
 +void PlacesPanel::paintHeadings(QPaintEvent *event)
@@ -895,6 +939,12 @@
 +        }
 +        last = group;
 +    }
++    if (!surf && !m_strip) {
++        m_strip = new KoroStrip(this, &m_stripIcons);
++        m_strip->show();
++        QTimer::singleShot(0, this, [this] { setViewportMargins(24, 0, 0, 0); });
++    }
++    QList<std::pair<QRect, QString>> icons;
 +    QPainter painter(viewport());
 +    painter.setClipRegion(event->region());
 +    QFont heading = font();
@@ -911,6 +961,7 @@
 +            continue;
 +        }
 +        rect.setHeight(height);
++        rect.setLeft(0);
 +        painter.setCompositionMode(QPainter::CompositionMode_Source);
 +        painter.fillRect(rect, surf ? CupertinoGlass::color(this) : QColor(Qt::white));
 +        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
@@ -929,9 +980,19 @@
 +                : type == KFilePlacesModel::RecentlySavedType         ? QStringLiteral("folder-recent")
 +                                                                      : QStringLiteral("computer");
 +            const int side = qMin(16, height - 2);
-+            QIcon::fromTheme(icon).paint(&painter, QRect(rect.left() + 4, rect.bottom() - side, side, side));
++            icons.append({QRect(6, rect.bottom() - side, side, side), icon});
 +            painter.setPen(palette().color(QPalette::Text));
-+            painter.drawText(rect.adjusted(25, 0, -4, 0), Qt::AlignLeft | Qt::AlignBottom, group);
++            painter.drawText(rect.adjusted(3, 0, -4, 0), Qt::AlignLeft | Qt::AlignBottom, group);
++        }
++    }
++    if (m_strip) {
++        const QRect place(contentsRect().left(), viewport()->y(), viewport()->x() - contentsRect().left(), viewport()->height());
++        if (m_strip->geometry() != place) {
++            m_strip->setGeometry(place);
++        }
++        if (icons != m_stripIcons) {
++            m_stripIcons = icons;
++            m_strip->update();
 +        }
 +    }
 +}
@@ -941,12 +1002,15 @@
      KFilePlacesView::setUrl(url);
 --- a/src/panels/places/placespanel.h
 +++ b/src/panels/places/placespanel.h
-@@ -55,6 +55,8 @@
+@@ -55,6 +55,11 @@
  
  protected:
      void dragMoveEvent(QDragMoveEvent *event) override;
 +    void paintEvent(QPaintEvent *event) override;
 +    void paintHeadings(QPaintEvent *event);
++    /** KoroSeven: places are indented under their heading, whose pictures are in this strip. */
++    QWidget *m_strip = nullptr;
++    QList<std::pair<QRect, QString>> m_stripIcons;
  
  private Q_SLOTS:
      void slotConfigureTrash();

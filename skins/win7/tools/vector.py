@@ -35,7 +35,39 @@ def arc_box(x0, y0, x1, y1, r):
     return p + "Z"
 
 
-def cut(box, r, piece):
+def between(a, qa, b, qb):
+    """Path of what lies in box a but not in box b. Edges the two share are left out: drawn twice, they leave a hairline
+    on screens at 125 % or 165 %"""
+    if b is None:
+        return arc_box(*a, qa)
+    # Clockwise from the top left corner; side k goes from corner k to corner k + 1
+    corners = lambda x: ((x[0], x[1]), (x[2], x[1]), (x[2], x[3]), (x[0], x[3]))
+    step = ((1, 0), (0, 1), (-1, 0), (0, -1))
+    free = [abs(a[k] - b[k]) > 1e-6 for k in (1, 2, 3, 0)]
+    if not any(free):
+        return ""
+    if all(free):
+        return arc_box(*a, qa) + arc_box(*b, qb)
+    A, B, out = corners(a), corners(b), ""
+    at = lambda c, d, v: "%s %s" % (n_(c[0] + d[0] * v), n_(c[1] + d[1] * v))
+    for k in range(4):
+        if not free[k] or free[k - 1]:
+            continue
+        run = [k]
+        while free[(run[-1] + 1) % 4]:
+            run.append((run[-1] + 1) % 4)
+        end = (run[-1] + 1) % 4
+        t = "M" + at(A[k], step[k], 0)
+        for j in run[1:]:               # the corners on the way, outside
+            t += "L" + at(A[j], step[j - 1], -qa[j]) + ("A%s %s 0 0 1 %s" % (n_(qa[j]), n_(qa[j]), at(A[j], step[j], qa[j])) if qa[j] else "")
+        t += "L" + at(A[end], step[end], 0) + "L" + at(B[end], step[end], 0)
+        for j in reversed(run[1:]):     # and back, inside
+            t += "L" + at(B[j], step[j], qb[j]) + ("A%s %s 0 0 0 %s" % (n_(qb[j]), n_(qb[j]), at(B[j], step[j - 1], -qb[j])) if qb[j] else "")
+        out += t + "L" + at(B[k], step[k], 0) + "Z"
+    return out
+
+
+def cut(box, r, piece, parts=False):
     """The part of a rounded box that lies in `piece`; None if nothing does"""
     x0, y0, x1, y1 = max(box[0], piece[0]), max(box[1], piece[1]), min(box[2], piece[2]), min(box[3], piece[3])
     if x1 - x0 < 1e-6 or y1 - y0 < 1e-6:
@@ -43,7 +75,7 @@ def cut(box, r, piece):
     L, T, R, B = x0 == box[0], y0 == box[1], x1 == box[2], y1 == box[3]
     q = [max(0, v) if s else 0 for v, s in zip(r, (L and T, R and T, R and B, L and B))]
     assert max(q[0] + q[1], q[2] + q[3]) <= x1 - x0 + 1e-6 and max(q[0] + q[3], q[1] + q[2]) <= y1 - y0 + 1e-6, "corner larger than its piece %s %s" % (piece, r)
-    return arc_box(x0, y0, x1, y1, q)
+    return ((x0, y0, x1, y1), q) if parts else arc_box(x0, y0, x1, y1, q)
 
 
 class Svg:
@@ -89,12 +121,13 @@ class Svg:
             return
         if v[0] == "ring":
             i, r, t = v[2], v[3], v[4]
-            d = cut(inside(i), r, piece)
+            d = cut(inside(i), r, piece, True)
             if d:
                 thin = [min(t[a], t[b]) for a, b in ((0, 1), (2, 1), (2, 3), (0, 3))]
-                hole = cut(inside([a + b for a, b in zip(i, t)]), [max(0, a - b) for a, b in zip(r, thin)], piece)
-                if d != hole:
-                    s.body.append('<path fill-rule="evenodd" d="%s" %s/>' % (d + (hole or ""), s.paint(v[1], x, y)))
+                hole = cut(inside([a + b for a, b in zip(i, t)]), [max(0, a - b) for a, b in zip(r, thin)], piece, True)
+                d = between(*d, *(hole or (None, None)))
+                if d:
+                    s.body.append('<path fill-rule="evenodd" d="%s" %s/>' % (d, s.paint(v[1], x, y)))
             return
         # A shadow: straight on the sides, round in the corners, both with the same falloff
         _, alpha, reach, outer, hollow, r, col = v
@@ -107,14 +140,16 @@ class Svg:
         for j in range(3):
             for i in range(3):
                 zone = (max(X[i], piece[0]), max(Y[j], piece[1]), min(X[i + 1], piece[2]), min(Y[j + 1], piece[3]))
-                area = cut(zone, (0,) * 4, zone) if zone[2] - zone[0] > 1e-6 and zone[3] - zone[1] > 1e-6 else None
-                if not area:
+                if zone[2] - zone[0] <= 1e-6 or zone[3] - zone[1] <= 1e-6:
                     continue
                 q, box = 2 * reach, inside(hollow)
                 try:
-                    hole = cut(box, r, zone) or ""
+                    hole = cut(box, r, zone, True)
                 except AssertionError:
-                    hole = cut(box, (0,) * 4, zone) or ""
+                    hole = cut(box, (0,) * 4, zone, True)
+                area = between(zone, (0,) * 4, *(hole or (None, None)))
+                if not area:
+                    continue
                 cx, cy = X[1] if i == 0 else X[2], Y[1] if j == 0 else Y[2]
                 if i == j == 1:
                     paint = 'fill="%s" fill-opacity="%s"' % (col, n_(alpha))
@@ -123,7 +158,7 @@ class Svg:
                 else:
                     ends = (cx, 0, cx + (i - 1) * q, 0) if j == 1 else (0, cy, 0, cy + (j - 1) * q)
                     paint = 'fill="url(#%s)"' % s._def('<linearGradient id="ID" gradientUnits="userSpaceOnUse" x1="%s" y1="%s" x2="%s" y2="%s">%s</linearGradient>' % (*map(n_, ends), out))
-                s.body.append('<path fill-rule="evenodd" d="%s" %s/>' % (area + hole, paint))
+                s.body.append('<path fill-rule="evenodd" d="%s" %s/>' % (area, paint))
 
     def nine(s, prefix, w, h, cuts, layers, mid="", skip=()):
         """A part that stretches: prefix-topleft ... and its middle, called prefix + mid"""
