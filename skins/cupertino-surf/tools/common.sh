@@ -71,6 +71,11 @@ restore_desktops() {
 # The mode in use, from the colour scheme
 theme_mode() { case "$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)" in "${ID}Dark") echo dark;; *) echo light;; esac; }
 notify() { dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange "int32:$1" int32:0 2>/dev/null || true; }
+# announce light|dark: tells other programs, such as Kororythm; "koroui apply" writes the same file
+announce() {
+  local d=${XDG_STATE_HOME:-$HOME/.local/state}/korouitalgias; mkdir -p "$d"
+  printf '{"skin": "cupertino-surf", "variant": "%s", "name": "Cupertino Surf"}\n' "$1" > "$d/look.json.new"; mv "$d/look.json.new" "$d/look.json"
+}
 # Everything that differs between light and dark
 apply_mode() {
   local n=$ID style=kvantum lnf=$LNF prefer=default profile=CupertinoBasic v

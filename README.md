@@ -65,6 +65,10 @@ A folder in `skins/` with two files:
 
 Pictures go in `previews/<variant>/<part>.webp` (1440x900). They are optional.
 
+## For other programs
+
+After every change `~/.local/state/korouitalgias/look.json` says how the desktop looks: `{"skin": "cupertino-surf", "variant": "dark", "name": "Cupertino Surf"}`. The skin is `win7`, `cupertino-surf` or `original`; the variant is empty for skins without any. The file is replaced in one step, so it is never half written. [Kororythm](https://github.com/jose00735/Kororythm-) uses it to change into Media Player 12 or the iPod.
+
 ## Licence
 
 GPL-3.0-or-later, except where a file says otherwise (the Meslo font is Apache 2.0, Apple's LZFSE code BSD). The artwork of the Cupertino Surf skin is Apple's. It is not in this repository: `fetch.sh` downloads it to your computer, for your own use. Do not publish packages or pictures that contain it.

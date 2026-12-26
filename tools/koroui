@@ -115,6 +115,8 @@ def apply(name, variant):
                 code = script(other, "remove", env={**os.environ, "KOROUI_SWITCH": "1"}).returncode
         if code == 0:
             code = script(skin, "apply", *([variant or names[0]] if names else [])).returncode
+        if code == 0:
+            announce(skin)
         if had and not code:
             time.sleep(2)
             for _ in range(15):  # until the panels are back
@@ -132,6 +134,16 @@ def apply(name, variant):
         note["result"] = code
         save()
     return code
+
+
+def announce(skin):
+    """Tells other programs which look the desktop has now; Kororythm dresses to match. The skins write the same file
+    when light and dark are switched without this program (tools/common.sh)"""
+    look = {"skin": skin["id"], "variant": status(skin).get("variant", "") if skin["variants"] else "", "name": skin["name"]}
+    os.makedirs(STATE, exist_ok=True)
+    with open(STATE + "/look.json.new", "w") as f:
+        json.dump(look, f)
+    os.replace(STATE + "/look.json.new", STATE + "/look.json")
 
 
 def start(name, variant):
