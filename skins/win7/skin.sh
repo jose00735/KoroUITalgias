@@ -26,7 +26,7 @@ case ${1:-} in
     if [ -f "$STATE/complete" ]; then echo "active yes"; else echo "active no"; fi; echo "variant default"
     built || echo "needs disk"
     if [ -e /var/lib/cupertino-surf ]; then echo "system yes"; fi
-    if built && ! login_ours || ! "$mac/tools/apps.sh" --check vlc-gui-qt kscreenlocker plasma-login-manager kvantum >/dev/null 2>&1; then echo "pending yes"; fi;;
+    if built && ! login_ours || ! "$mac/tools/apps.sh" --check dolphin vlc-gui-qt kscreenlocker plasma-login-manager kvantum >/dev/null 2>&1; then echo "pending yes"; fi;;
   import) [ -d "${2:-}" ] || die "Which folder? Mount your Windows 7 disk and give its folder."
     "$here/tools/extract.py" "$2"; "$here/tools/wallpapers.sh" || true; "$here/build.py"; sources > "$here/sources"
     echo "Ready. Apply it with: koroui apply win7";;

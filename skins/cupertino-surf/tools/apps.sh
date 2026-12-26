@@ -20,7 +20,7 @@ apps=("${have[@]}"); mark=/var/lib/cupertino-surf-apps
 if [ $mode = restore ]; then ask_once; sudo rm -f "${apps[@]/#/$mark/}"; sudo rmdir $mark 2>/dev/null || true; exec sudo pacman -S --noconfirm "${apps[@]}"; fi
 sum() { local f=("$here/src/apps/patches/$1.patch"); [ "$1" != vlc-gui-qt ] || f+=("$here"/src/apps/vlc/*); [ "$1" != kvantum ] || f+=("$here"/src/apps/kvantum/*); cat "${f[@]}" | sha256sum | cut -d' ' -f1; }
 # Without names, skip what is already compiled with the same patch (version 1.1 left empty records: those are compiled again)
-if [ $named = 0 ]; then
+if [ $named = 0 ] || [ $mode = check ]; then
   todo=()
   for p in "${apps[@]}"; do
     old=$(cat "$mark/$p" 2>/dev/null || echo none)
