@@ -2,7 +2,7 @@
 ID=CupertinoSurf; LNF=org.cupertinosurf.desktop
 CFG=${XDG_CONFIG_HOME:-$HOME/.config}; DATA=${XDG_DATA_HOME:-$HOME/.local/share}; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/cupertino-surf
 CONFIGS=(kdeglobals kwinrc plasmarc kcminputrc ksplashrc auroraerc plasmashellrc plasma-org.kde.plasma.desktop-appletsrc kdedefaults Kvantum/kvantum.kvconfig gtk-3.0 gtk-4.0 xsettingsd)
-PARTS=("aurorae/themes/$ID" "aurorae/themes/${ID}Dark" "plasma/desktoptheme/${ID}Dark" "plasma/look-and-feel/org.cupertinosurf.dark" "color-schemes/${ID}Dark.colors" "themes/${ID}Dark" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "themes/$ID" "kwin/tabbox/$ID" "kwin/effects/cupertinosurf_cube" "plasma/plasmoids/org.cupertinosurf.applemenu" "plasma/plasmoids/org.cupertinosurf.dock" "plasma/plasmoids/org.cupertinosurf.spotlight")
+PARTS=("aurorae/themes/$ID" "aurorae/themes/${ID}Dark" "plasma/desktoptheme/${ID}Dark" "plasma/look-and-feel/org.cupertinosurf.dark" "color-schemes/${ID}Dark.colors" "themes/${ID}Dark" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "themes/$ID" "kwin/tabbox/$ID" "kwin/effects/cupertinosurf_cube" "plasma/plasmoids/org.cupertinosurf.applemenu" "plasma/plasmoids/org.cupertinosurf.dock" "plasma/plasmoids/org.cupertinosurf.spotlight" "plasma/plasmoids/org.cupertinosurf.volumes" plasma/plasmoids/org.koroui.gauges "sounds/$ID")
 die() { echo "$*" >&2; exit 1; }
 BLUR=10 # normal blur strength, 0 to 15
 QD=$(command -v qdbus6 || echo /usr/lib/qt6/bin/qdbus)
@@ -142,9 +142,21 @@ apply_apps() {
   setk yakuakerc "Desktop Entry" DefaultProfile CupertinoMatrix.profile; setk yakuakerc Window ShowTitleBar false bool
   setk gwenviewrc General BackgroundColorMode "DocumentView::Neutral"
   setk kdeglobals "Toolbar style" ToolButtonStyle NoText; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars NoText
+  setk kdeglobals Sounds Theme "$ID"
   setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
   # The menu bar is on top of the screen, so windows do not need their own
   for a in dolphin konsole gwenview kate okular ark; do setk ${a}rc MainWindow MenuBar Disabled; done
+}
+# Disks and gauges on the desktop. Only once, so what you take away stays away
+apply_desktop() {
+  [ ! -f "$STATE/desktop-widgets" ] || return 0
+  local i out
+  for i in 1 2 3 4 5 6 7 8; do # Plasma may just be starting again
+    out=$(timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$here/tools/desktop.js")" 2>&1 || true)
+    case $out in *done*) touch "$STATE/desktop-widgets"; return 0;; esac
+    sleep 1.5
+  done
+  echo "The disks could not be put on the desktop: ${out:0:150}" >&2
 }
 # Apple menu and Launchpad in panels that already exist
 apply_panels() {
@@ -176,6 +188,40 @@ apply_gtk() {
   done
   gsettings set org.gnome.desktop.interface gtk-theme "$ID" 2>/dev/null || true
   gsettings set org.gnome.desktop.interface font-name "$font 10" 2>/dev/null || true
+}
+
+# After a skin is gone: the look of a fresh Plasma (default panel, Breeze, default wallpaper, fonts and effects).
+# Works on the restored settings files while plasmashell is stopped, so everything that is not about looks stays yours
+vanilla_files() {
+  local f=$CFG/kdeglobals k g
+  d() { kwriteconfig6 --file "$1" --group "$2" --key "$3" --delete "" 2>/dev/null || true; }
+  rm -f "$CFG/plasma-org.kde.plasma.desktop-appletsrc" "$CFG/plasmarc"; rm -rf "${CFG:?}/kdedefaults"
+  if [ -f "$CFG/plasmashellrc" ]; then awk '/^\[/{skip = /^\[PlasmaViews\]/} !skip' "$CFG/plasmashellrc" > "$CFG/plasmashellrc.new"; mv "$CFG/plasmashellrc.new" "$CFG/plasmashellrc"; fi
+  # Colors are written into kdeglobals by every theme
+  if [ -f "$f" ]; then awk '/^\[/{skip = /^\[(Colors:|ColorEffects:|WM\])/} !skip' "$f" > "$f.new"; mv "$f.new" "$f"; fi
+  for k in font menuFont toolBarFont smallestReadableFont fixed ColorScheme ColorSchemeHash AccentColor LastUsedCustomAccentColor; do d kdeglobals General $k; done
+  for k in widgetStyle LookAndFeelPackage AutomaticLookAndFeel contrast; do d kdeglobals KDE $k; done
+  d kdeglobals Icons Theme; d kdeglobals Sounds Theme; for k in ToolButtonStyle ToolButtonStyleOtherToolbars; do d kdeglobals "Toolbar style" $k; done; d kdeglobals MainToolbarIcons Size; d kdeglobals ToolbarIcons Size
+  for k in library theme ButtonsOnLeft ButtonsOnRight BorderSize BorderSizeAuto; do d kwinrc org.kde.kdecoration2 $k; done
+  for k in magiclamp squash slideback morphingpopups blur slide cupertinosurf_cube translucency wobblywindows; do d kwinrc Plugins ${k}Enabled; done
+  d kwinrc TabBox LayoutName; for k in BlurStrength NoiseStrength; do d kwinrc Effect-blur $k; done; d kwinrc Effect-magiclamp AnimationDuration
+  d kcminputrc Mouse cursorTheme; d ksplashrc KSplash Theme; d ksplashrc KSplash Engine
+  rm -f "$CFG/gtk-4.0/gtk.css" "$CFG/gtk-3.0/gtk.css" 2>/dev/null || true
+}
+# Tells the running programs, after plasmashell is back
+vanilla_live() {
+  local n
+  plasma-apply-lookandfeel -a org.kde.breeze.desktop >/dev/null 2>&1 || true
+  plasma-apply-colorscheme BreezeLight >/dev/null 2>&1 || true
+  plasma-apply-cursortheme breeze_cursors >/dev/null 2>&1 || true
+  set_gtk Breeze
+  for n in gtk-theme font-name color-scheme; do gsettings reset org.gnome.desktop.interface $n 2>/dev/null || true; done
+  notify 2; notify 0; notify 1; notify 5; reload_kwin; sync_effects
+}
+stop_shell() { managed=0; if systemctl --user is-active -q plasma-plasmashell.service 2>/dev/null; then managed=1; systemctl --user stop plasma-plasmashell.service; elif [ -n "${KORO_SHELL:-}" ]; then kquitapp6 plasmashell >/dev/null 2>&1 || true; sleep 2; fi; }
+start_shell() {
+  if [ "${managed:-0}" = 1 ]; then systemctl --user start plasma-plasmashell.service; elif [ -n "${KORO_SHELL:-}" ]; then (setsid plasmashell --no-respawn >/dev/null 2>&1 &); else return 0; fi
+  local i; for i in $(seq 20); do timeout 3 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'print(panels().length)' 2>/dev/null | grep -q '[1-9]' && break; sleep 1; done
 }
 
 # Packages the theme needs; the Arch package lists the same ones

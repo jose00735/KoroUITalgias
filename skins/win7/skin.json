@@ -2,11 +2,59 @@
   "id": "win7",
   "name": "Windows 7",
   "subtitle": "Aero glass, 2009",
-  "status": "upcoming",
+  "status": "ready",
   "colors": [
     "#3f8fd6",
     "#0c3f7a"
   ],
   "variants": [],
-  "parts": []
+  "parts": [
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "text": "Glass taskbar with the Start button, clock and Show desktop, and the original wallpaper in 4K"
+    },
+    {
+      "id": "start",
+      "name": "Start menu",
+      "text": "Opens with the Windows key: your programs, All Programs, search and Shut down"
+    },
+    {
+      "id": "files",
+      "name": "Files",
+      "text": "Dolphin with Aero frames, Windows folders and drives"
+    },
+    {
+      "id": "control",
+      "name": "Control Panel",
+      "text": "The categories you remember, leading to the settings of this computer"
+    },
+    {
+      "id": "gauges",
+      "name": "Gadgets",
+      "text": "Processor, memory and graphics card on dials"
+    },
+    {
+      "id": "switcher",
+      "name": "Alt + Tab",
+      "text": "Previews of your windows on glass"
+    },
+    {
+      "id": "logout",
+      "name": "Log off",
+      "text": "The question before shutting down or logging off"
+    },
+    {
+      "id": "lock",
+      "name": "Lock screen",
+      "text": "The blue welcome screen with your picture",
+      "system": true
+    },
+    {
+      "id": "login",
+      "name": "Login screen",
+      "text": "The same welcome screen when the computer starts",
+      "system": true
+    }
+  ]
 }

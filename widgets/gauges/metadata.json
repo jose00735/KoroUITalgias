@@ -1,0 +1,5 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": { "Category": "System Information", "Description": "CPU, memory and graphics card at a glance, in the style of the skin", "Icon": "utilities-system-monitor", "Id": "org.koroui.gauges", "License": "GPL-2.0-or-later", "Name": "KoroUI Gauges", "Version": "1.0" },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

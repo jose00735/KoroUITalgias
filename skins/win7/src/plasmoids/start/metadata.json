@@ -1,0 +1,6 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": { "Category": "Application Launchers", "Description": "Start button and two-column Start menu", "Icon": "start-here", "Id": "org.koroui.seven.start", "License": "GPL-2.0-or-later", "Name": "Windows 7 Start menu", "Version": "1.0" },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.launchermenu"]
+}

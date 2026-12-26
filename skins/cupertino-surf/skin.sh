@@ -21,7 +21,7 @@ case ${1:-} in
     [ -f "$here/dist/plasma/look-and-feel/$LNF/metadata.json" ] || { "$here/tools/fetch.sh"; "$here/build.py"; }
     if [ -f "$STATE/complete" ]; then echo "Refreshing the theme"; CUPERTINO_USER_ONLY=1 "$here/install.sh" --update; else echo "Saving your desktop and applying the theme"; CUPERTINO_USER_ONLY=1 "$here/install.sh"; fi
     [ "$(theme_mode)" = "$want" ] || { echo "Switching to $want"; "$here/tools/mode.sh" "$want"; };;
-  remove) echo "Putting your own desktop back"; CUPERTINO_USER_ONLY=1 "$here/rollback.sh";;
+  remove) echo "Taking the skin off"; CUPERTINO_USER_ONLY=1 "$here/rollback.sh";;
   system) exec "$here/install.sh" --all;;
   system-remove)
     if [ -f "$STATE/complete" ]; then exec "$here/rollback.sh" --all; fi

@@ -356,7 +356,7 @@
  #include <QMenu>
  #include <QMimeData>
  #include <QShowEvent>
-@@ -87,6 +91,17 @@
+@@ -87,6 +91,20 @@
  
  PlacesPanel::~PlacesPanel() = default;
  
@@ -367,6 +367,9 @@
 +        QPainter painter(viewport());
 +        painter.setCompositionMode(QPainter::CompositionMode_Source);
 +        painter.fillRect(event->rect(), CupertinoGlass::color(this));
++    }
++    if (QIcon::themeName() == QLatin1String("KoroSeven")) {
++        QPainter(viewport()).fillRect(event->rect(), Qt::white); // like the navigation pane of Explorer
 +    }
 +    KFilePlacesView::paintEvent(event);
 +}

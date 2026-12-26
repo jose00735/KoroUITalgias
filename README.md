@@ -2,13 +2,13 @@
 
 # KoroUITalgias
 
-Changes the whole look of KDE Plasma 6 with one click, into desktops from other times. A player shows every part that is about to change, and your own desktop is always one click away.
+Changes the whole look of KDE Plasma 6 with one click, into desktops from other times. A player shows every part that is about to change, and plain Plasma is always one click away.
 
 | Skin | |
 |---|---|
 | **Cupertino Surf** | Mac OS X Mavericks, light and dark: panels, dock, Launchpad, Spotlight, icons, pointer, windows, GTK, login and lock screen, Dolphin, Konsole, Yakuake, Gwenview, VLC and System Settings |
-| **Windows 7** | Upcoming, in development |
-| **Your own desktop** | Exactly what you had before the first skin |
+| **Windows 7** | Aero glass, taskbar, Start menu, Control Panel, icons, pointer, sounds, GTK, gadgets, login and lock screen. Made from your own Windows 7, see below |
+| **Plain Plasma** | The desktop as KDE makes it. Your earlier settings are kept in `~/.local/state` |
 
 It also has **Speaker Control**, a Plasma widget with two volumes: this computer's, and the speaker's own on a Samsung Sound Tower (MX-T50 and relatives), with its bass boost, lights, DJ effects and playback keys.
 
@@ -22,6 +22,18 @@ git clone https://github.com/jose00735/KoroUITalgias && cd KoroUITalgias
 Then open **KoroUITalgias** from the menu, or from System Settings under Appearance. Without the package: `skins/cupertino-surf/tools/fetch.sh && skins/cupertino-surf/build.py && tools/koroui install` (undo with `koroui uninstall`).
 
 [Koroarch](https://github.com/jose00735/Koroarch) offers it as an optional module and builds it from this repository.
+
+## The Windows 7 skin
+
+Nothing of Microsoft is in this repository. Frames, buttons and controls are drawn as vectors, sharp on any screen; icons, pointers, sounds and fonts are taken from a Windows 7 that you own:
+
+```sh
+paleontologist mount disk.vmdk              # or mount the disk any other way; it is only read
+koroui import win7 /path/to/the/mounted/disk
+koroui apply win7
+```
+
+The 4K wallpapers are [Project_7](https://github.com/maxik34/Project_7) by maxik34 (CC-BY-4.0), downloaded while importing.
 
 ## Use
 

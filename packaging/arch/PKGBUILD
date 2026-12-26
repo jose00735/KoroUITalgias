@@ -1,14 +1,14 @@
 # Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
-# With the Cupertino Surf skin in it, it contains Apple artwork: for your own computers only, do not publish the package.
+# With the skins in it, it contains artwork of Apple, and of Microsoft if you gave it your Windows 7 disk: for your own computers only, do not publish the package.
 pkgname=korouitalgias
-pkgver=1.0.1
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
 arch=(any)
 url='https://github.com/jose00735/KoroUITalgias'
 license=(GPL-3.0-or-later custom)
 depends=(plasma-desktop plasma-workspace plasma5support kdeplasma-addons kwin aurorae kvantum kconfig kde-gtk-config
-         glib2 gtk3 qt6-declarative kirigami layer-shell-qt qt6-quick3d milou plasma-pa plasma-systemmonitor breeze-icons
+         glib2 gtk3 qt6-declarative kirigami layer-shell-qt qt6-quick3d milou plasma-pa plasma-systemmonitor breeze-icons ksystemstats libksysguard
          inter-font ttf-hack ffmpegthumbs python python-gobject)
 optdepends=('bluez: Speaker Control for a Samsung Sound Tower'
             'konsole: runs the steps that need the password, and is styled like Terminal'
@@ -19,6 +19,8 @@ optdepends=('bluez: Speaker Control for a Samsung Sound Tower'
             'discover: App Store and Software Update in the Apple menu'
             'plasma-login-manager: login screen'
             'kscreenlocker: lock screen'
+            'imagemagick: make the Windows 7 skin from your own Windows 7 disk'
+            'librsvg: make the Windows 7 skin from your own Windows 7 disk'
             'base-devel: compile the patched apps'
             'git: compile the patched apps')
 provides=(cupertino-surf)
@@ -32,11 +34,15 @@ package() {
   install -d "$to"/{app,icons,tools,speaker,skins} "$pkgdir/usr/bin"
   cp "$src"/app/main.qml "$to/app/"; cp "$src"/icons/*.svg "$to/icons/"; cp "$src/tools/koroui" "$to/tools/"
   cp "$src/speaker/koroui-speaker" "$to/speaker/"; cp "$src"/{README.md,LICENSE} "$to/"
-  cp -r "$src"/skins/{original,win7} "$to/skins/"
+  cp -r "$src/skins/original" "$to/skins/"; cp -r "$src/widgets" "$to/"
+  # Windows 7: ready to use if it was made from your disk on this computer, otherwise "koroui import win7 FOLDER" makes it
+  s=$to/skins/win7; install -d "$s"
+  cp -r "$src"/skins/win7/{src,tools,build.py,pieces.py,gtk.py,skin.sh,skin.json,install.sh,rollback.sh} "$s/"
+  for d in dist previews; do [ ! -d "$src/skins/win7/$d" ] || cp -r "$src/skins/win7/$d" "$s/"; done
   s=$to/skins/cupertino-surf; install -d "$s/src/apps" "$s/assets/drop-in"
   cp -r "$src"/skins/cupertino-surf/{dist,tools,skin.sh,skin.json,install.sh,rollback.sh,README.md} "$s/"
   [ ! -d "$src/skins/cupertino-surf/previews" ] || cp -r "$src/skins/cupertino-surf/previews" "$s/"
-  cp -r "$src"/skins/cupertino-surf/src/apps/{patches,vlc,kvantum} "$s/src/apps/"
+  cp -r "$src"/skins/cupertino-surf/src/apps/{patches,vlc,kvantum} "$s/src/apps/"; cp -r "$src/skins/cupertino-surf/src/shell" "$s/src/"
   [ ! -d "$src/skins/cupertino-surf/assets/drop-in" ] || find "$src/skins/cupertino-surf/assets/drop-in" -maxdepth 1 -type f \( -name 'wallpaper.*' -o -name 'login.*' \) -exec cp {} "$s/assets/drop-in/" \;
   find "$to" -name __pycache__ -prune -exec rm -r {} +
   # Programs, and what Plasma finds by itself

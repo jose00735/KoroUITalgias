@@ -1,0 +1,6 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": { "Category": "Date and Time", "Description": "Time and date in two lines, with calendar and clock", "Icon": "preferences-system-time", "Id": "org.koroui.seven.clock", "License": "GPL-2.0-or-later", "Name": "Windows 7 clock", "Version": "1.0" },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": ["org.kde.plasma.time", "org.kde.plasma.date"]
+}

@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.ksvg as KSvg
 import org.kde.plasma.components as PC
 import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasmoid
@@ -69,8 +70,17 @@ PlasmoidItem {
             turned -= by * 120;
             if (root.connected) root.stepSpeaker(by); else root.setPercent(root.percent + 5 * by);
         }
+        KSvg.SvgItem {
+            // A skin may bring its own symbol for its panel
+            anchors.centerIn: parent
+            width: Math.min(parent.width, parent.height, 24); height: width
+            visible: own.fromCurrentImageSet
+            svg: KSvg.Svg { id: own; imagePath: "widgets/korospeaker" }
+            opacity: root.connected || !root.paired ? 1 : 0.6
+        }
         Kirigami.Icon {
             anchors.fill: parent
+            visible: !own.fromCurrentImageSet
             source: Qt.resolvedUrl("../icons/koroui-speaker.svg")
             isMask: true
             color: Kirigami.Theme.textColor

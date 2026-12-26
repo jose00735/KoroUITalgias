@@ -281,8 +281,8 @@ Window {
                     Push {
                         strong: true
                         readonly property bool same: win.skin && win.skin.active && (!win.variant || win.skin.variant === win.variant)
-                        enabled: win.skin && !win.waiting && !(same && win.skin.id === "original")
-                        text: !win.skin ? "Apply" : win.skin.id === "original" ? (same ? "In use" : "Bring it back") : same ? "Apply again" : "Apply"
+                        enabled: win.skin && !win.waiting && !win.skin.needs && !(same && win.skin.id === "original")
+                        text: !win.skin ? "Apply" : win.skin.needs ? "Needs your disk" : win.skin.id === "original" ? (same ? "In use" : "Apply") : same ? "Apply again" : "Apply"
                         onClicked: win.applySkin()
                     }
                 }
@@ -324,7 +324,7 @@ Window {
                             spacing: 2
                             Text { width: parent.width; text: card.modelData.name; color: card.ready ? "white" : "#8b929a"; font { pixelSize: 14; weight: Font.DemiBold } elide: Text.ElideRight }
                             Text { width: parent.width; text: card.modelData.subtitle; color: "#8b929a"; font.pixelSize: 11; elide: Text.ElideRight }
-                            Text { visible: text !== ""; text: !card.ready ? "Upcoming, in development" : card.modelData.active ? "In use" : ""; color: card.ready ? win.accent : "#8b929a"; font { pixelSize: 11; weight: Font.DemiBold } }
+                            Text { visible: text !== ""; text: !card.ready ? "Upcoming, in development" : card.modelData.active ? "In use" : card.modelData.needs ? "Needs your Windows 7 disk" : ""; color: card.ready ? win.accent : "#8b929a"; font { pixelSize: 11; weight: Font.DemiBold } }
                         }
                         Accessible.role: Accessible.ListItem
                         Accessible.name: modelData.name + (ready ? "" : ", upcoming")

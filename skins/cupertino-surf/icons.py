@@ -1,7 +1,7 @@
 """Icon theme and global theme package for build.py."""
 import os,re,glob,json,shutil,subprocess,sys
 from concurrent.futures import ThreadPoolExecutor
-APPS={"system-file-manager org.kde.dolphin dolphin":"Finder","systemsettings org.kde.systemsettings":"System_Preferences_PrefApp","plasmadiscover org.kde.discover system-software-install muondiscover":"App_Store",
+APPS={"system-file-manager org.kde.dolphin dolphin":"Finder","systemsettings org.kde.systemsettings preferences-system":"System_Preferences_PrefApp","plasmadiscover org.kde.discover system-software-install muondiscover":"App_Store",
 "firefox firefox-esr":"Other_Icons_Firefox_24_firefox","web-browser internet-web-browser applications-internet org.kde.falkon org.kde.konqueror konqueror":"Safari_compass","gwenview org.kde.gwenview":"Preview_Preview","okular org.kde.okular":"iBook_iBooksAppIcon","ark org.kde.ark":"BetterZip_BetterZip",
 "kate org.kde.kate accessories-text-editor text-editor":"TextEdit_Edit","accessories-calculator kcalc org.kde.kalk":"Calculator","office-calendar korganizer org.kde.merkuro.calendar org.kde.kalendar":"Calendar_App",
 "kaddressbook office-address-book x-office-address-book org.kde.merkuro.contact":"Contacts_Contacts","kmail internet-mail org.kde.kmail2 thunderbird":"Mail_Mail","accessories-dictionary goldendict":"Dictionary",
@@ -87,6 +87,9 @@ def package():
     # Apple menu, System Preferences and app settings
     shutil.rmtree(b.OUT+"/plasma/plasmoids",ignore_errors=True)
     shutil.copytree(b.ROOT+"/src/dock",b.OUT+"/plasma/plasmoids/org.cupertinosurf.dock")
+    shutil.copytree(b.ROOT+"/src/volumes",b.OUT+"/plasma/plasmoids/org.cupertinosurf.volumes")
+    g_=b.OUT+"/plasma/plasmoids/org.koroui.gauges"; shutil.copytree(b.ROOT+"/../../widgets/gauges",g_); shutil.copy(b.ROOT+"/src/gauges/Face.qml",g_+"/contents/ui/")
+    import sounds; sounds.build(b.OUT+"/sounds/"+b.ID,b.NAME)
     A=b.OUT+"/icons/CupertinoSurf/apps/scalable"; preficons.build(A); preficons.apps(A)
     L=b.OUT+"/login"; shutil.rmtree(L,ignore_errors=True); preficons.login(L); shutil.copy(b.ROOT+"/src/login/Main.qml",L)
     # Shut down dialog, volume pop-up and the files that point Plasma to them

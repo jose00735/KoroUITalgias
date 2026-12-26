@@ -1,0 +1,14 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [{ "Name": "Jose" }],
+    "Category": "File System",
+    "Description": "The disks in use, as icons on the desktop",
+    "Icon": "drive-harddisk",
+    "Id": "org.cupertinosurf.volumes",
+    "License": "GPL-2.0+",
+    "Name": "Volumes",
+    "Version": "1.0"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -21,7 +21,8 @@ PlasmoidItem {
 
     readonly property alias tasks: tasksModel
     readonly property alias minis: miniModel
-    readonly property bool trashFull: trashFiles.count > 0
+    property bool trashFull: false
+    property var downloads: []          // the newest files, newest first: { url, name, type }
     readonly property bool magnify: Plasmoid.configuration.magnify
     readonly property real factor: magnify ? Math.max(1, Math.min(3, Plasmoid.configuration.magnification)) : 1
     // The panel pads its widgets; the shelf uses the whole panel
@@ -42,7 +43,7 @@ PlasmoidItem {
         when: Plasmoid.containment && Plasmoid.containment.applets.length === 1
     }
     // Keeps an automatically hidden panel in place while the overlay is in use
-    Plasmoid.status: overlay.visible || pad.visible ? PlasmaCore.Types.RequiresAttentionStatus : PlasmaCore.Types.ActiveStatus
+    Plasmoid.status: overlay.visible || pad.visible || fan.visible ? PlasmaCore.Types.RequiresAttentionStatus : PlasmaCore.Types.ActiveStatus
 
     function run(command) { shell.connectSource(command); }
     function quote(url) { return "'" + String(url).replace(/'/g, "%27") + "'"; }
@@ -62,10 +63,56 @@ PlasmoidItem {
         onNewData: (source, data) => { disconnectSource(source); root.wallpaper = data.stdout ? "file://" + encodeURI(decodeURI(data.stdout)) : ""; }
     }
     Timer { id: first; interval: 1500; onTriggered: picture.look() }
+    // KDE notes in trashrc whether anything is in the Trash of any disk, so other disks count too
     FolderListModel {
-        id: trashFiles
+        id: trashNote
+        folder: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
+        nameFilters: ["trashrc"]; showDirs: false
+        onDataChanged: trash.look()
+        onModelReset: trash.look()
+        onCountChanged: trash.look()
+    }
+    FolderListModel {
         folder: StandardPaths.writableLocation(StandardPaths.GenericDataLocation) + "/Trash/files"
         showDirs: true; showHidden: true; showDotAndDotDot: false
+        onCountChanged: trash.look()
+    }
+    P5Support.DataSource {
+        id: trash
+        engine: "executable"
+        readonly property string command: "kreadconfig6 --file trashrc --group Status --key Empty --default true"
+        function look() { again.restart(); }
+        onNewData: (source, data) => { disconnectSource(source); root.trashFull = data.stdout.trim() === "false"; }
+    }
+    Timer { id: again; interval: 250; running: true; onTriggered: if (trash.connectedSources.length === 0) trash.connectSource(trash.command) }
+    // The Downloads stack
+    readonly property string downloadsPath: decodeURIComponent(String(StandardPaths.writableLocation(StandardPaths.DownloadLocation)).replace("file://", ""))
+    FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
+        showDirs: true
+        sortField: FolderListModel.Time
+        onCountChanged: later.restart()
+        onDataChanged: later.restart()
+        onModelReset: later.restart()
+    }
+    Timer { id: later; interval: 400; onTriggered: files.look() }
+    P5Support.DataSource {
+        id: files
+        engine: "executable"
+        readonly property string command: "LC_ALL=C gio list -u -a standard::content-type,time::modified '" + root.downloadsPath.replace(/'/g, "'\\''") + "'"
+        function look() { if (connectedSources.length === 0) connectSource(command); }
+        onNewData: (source, data) => {
+            disconnectSource(source);
+            const found = [];
+            for (const line of data.stdout.split("\n")) {
+                const url = line.split("\t")[0];
+                // What a browser is still loading is not there yet
+                if (!url.startsWith("file:") || /\.(part|crdownload|download|tmp)$/i.test(url)) continue;
+                found.push({ url: url, name: decodeURIComponent(url.slice(url.lastIndexOf("/") + 1)),
+                             type: (/standard::content-type=(\S+)/.exec(line) ?? ["", ""])[1], time: Number((/time::modified=(\d+)/.exec(line) ?? [0, 0])[1]) });
+            }
+            root.downloads = found.sort((a, b) => b.time - a.time).slice(0, 9);
+        }
     }
     TaskManager.ActivityInfo { id: activityInfo }
     TaskManager.VirtualDesktopInfo { id: desktopInfo }
@@ -121,7 +168,7 @@ PlasmoidItem {
         progress: 0
         HoverHandler {
             id: restHover
-            onHoveredChanged: if (hovered && !pad.visible) { picture.look(); overlay.visible = true; safety.restart(); }
+            onHoveredChanged: if (hovered && !pad.visible && !fan.visible) { picture.look(); files.look(); trash.look(); overlay.visible = true; safety.restart(); }
         }
         // Files dragged onto an app or the Trash
         DropArea {
@@ -204,6 +251,7 @@ PlasmoidItem {
                 else if (!root.menuOpen) overlay.leave();
             }
             onLaunchpad: { overlay.visible = false; pad.toggle(); }
+            onStack: { const at = stackCenter(); overlay.visible = false; fan.toggle(at); }
             onMenuRequested: (slot, item) => menu.show(slot, item)
         }
     }
@@ -215,8 +263,9 @@ PlasmoidItem {
         property var task: null
         readonly property int row: slot - 1
         readonly property bool isTask: slot > 0 && slot <= tasksModel.count
-        readonly property bool isMini: slot > tasksModel.count && slot < rest.trashSlot
-        readonly property int miniRow: slot - tasksModel.count - 1
+        readonly property bool isMini: slot > rest.stackSlot && slot < rest.trashSlot
+        readonly property int miniRow: slot - rest.stackSlot - 1
+        readonly property bool isStack: slot === rest.stackSlot
         readonly property bool isTrash: slot === rest.trashSlot
         readonly property bool isDivider: slot < 0
         readonly property bool pinned: isTask && task !== null && tasksModel.launcherPosition(task.LauncherUrlWithoutIcon) !== -1
@@ -231,8 +280,8 @@ PlasmoidItem {
             menu.visualParent = menuAnchor;
             menu.openRelative();
         }
-        PlasmaExtras.MenuItem { visible: menu.slot === 0 || (menu.isTask && !menu.open) || menu.isTrash; text: "Open"
-            onClicked: menu.isTrash ? root.run("kioclient exec trash:/") : menu.slot === 0 ? pad.toggle() : root.activate(menu.row) }
+        PlasmaExtras.MenuItem { visible: menu.slot === 0 || (menu.isTask && !menu.open) || menu.isTrash || menu.isStack; text: "Open"
+            onClicked: menu.isTrash ? root.run("kioclient exec trash:/") : menu.isStack ? root.openDownloads() : menu.slot === 0 ? pad.toggle() : root.activate(menu.row) }
         PlasmaExtras.MenuItem { visible: menu.open && menu.task.CanLaunchNewInstance; text: "New Window"
             onClicked: tasksModel.requestNewInstance(tasksModel.makeModelIndex(menu.row)) }
         PlasmaExtras.MenuItem { visible: menu.open; text: menu.open && menu.task.IsMinimized ? "Show" : "Hide"
@@ -249,6 +298,8 @@ PlasmoidItem {
             onClicked: Plasmoid.configuration.magnify = !root.magnify }
     }
 
+    function openDownloads() { Qt.openUrlExternally(StandardPaths.writableLocation(StandardPaths.DownloadLocation)); }
+    Fan { id: fan; dock: root; visualParent: root }
     Launchpad { id: pad; visualParent: root; dock: root }
     // The Meta key: Plasma activates the widget that provides "launchermenu" in metadata.json
     Connections {

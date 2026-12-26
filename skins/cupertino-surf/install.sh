@@ -77,10 +77,15 @@ fi
 plasma-apply-colorscheme "$ID" >/dev/null || true
 if [ -n "$reset" ] || ls "$here"/assets/drop-in/wallpaper.* >/dev/null 2>&1; then
 wall=$(ls "$here"/assets/drop-in/wallpaper.* 2>/dev/null | head -1 || true)
-if [ -n "$wall" ]; then mkdir -p "$DATA/wallpapers/$ID"; cp "$wall" "$DATA/wallpapers/$ID/"; wall="$DATA/wallpapers/$ID/$(basename "$wall")"; else wall=${old_wall#file://}; fi
+if [ -n "$wall" ]; then mkdir -p "$DATA/wallpapers/$ID"; cp "$wall" "$DATA/wallpapers/$ID/"; wall="$DATA/wallpapers/$ID/$(basename "$wall")"; else
+  # The Mac wallpaper from your own Pictures folder, if it is there; otherwise yours stays
+  pics=$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")
+  wall=$(find -L "$pics" "$HOME/Pictures" -maxdepth 1 -type f -iregex '.*/\(aurora\|mavericks\|wave\)\.\(jpe?g\|png\|webp\)' 2>/dev/null | sort | head -1 || true)
+  [ -n "$wall" ] || wall=${old_wall#file://}
+fi
 [ -e "$wall" ] && plasma-apply-wallpaperimage "$wall" >/dev/null || true
 fi
-apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; [ -n "$reset" ] || { apply_clock; apply_panels; }
+apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; [ -n "$reset" ] || { apply_clock; apply_panels; }; apply_desktop
 echo "Theme applied. Log out and back in so every app picks it up."
 
 # 4. Login screen

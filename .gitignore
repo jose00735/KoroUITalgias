@@ -6,6 +6,7 @@ skins/*/assets/drop-in/*
 skins/*/dist/
 skins/*/previews/
 skins/*/preview/
+skins/win7/sources
 # Built
 packaging/old/
 packaging/arch/pkg/

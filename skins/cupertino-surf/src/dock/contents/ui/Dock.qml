@@ -1,4 +1,4 @@
-// Shelf, icons, labels and lights. Slot 0 is Launchpad, then the apps, minimized windows and the Trash.
+// Shelf, icons, labels and lights. Slot 0 is Launchpad, then the apps, the Downloads stack, minimized windows and the Trash.
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
@@ -15,6 +15,7 @@ Item {
     property int hovered: -1
     property bool inside: false
     signal launchpad()
+    signal stack()
     signal menuRequested(int slot, Item item)
 
     readonly property int base: dock.base
@@ -22,7 +23,8 @@ Item {
     readonly property real side: Math.round(base * 0.55)
     readonly property real gap: Math.round(base * 0.45)
     readonly property int appSlots: dock.tasks.count       // apps are slots 1 to appSlots
-    readonly property int trashSlot: appSlots + dock.minis.count + 1
+    readonly property int stackSlot: appSlots + 1
+    readonly property int trashSlot: stackSlot + dock.minis.count + 1
     readonly property real restWidth: side * 2 + cell * (trashSlot + 1) + gap
     readonly property real reach: cell * 2.6
     readonly property real maxShift: (dock.factor - 1) * reach / 2
@@ -44,9 +46,11 @@ Item {
         }
         return distance <= cell * dock.factor / 2 ? best : -1;
     }
+    // Counted from the middle of the window; the windows of the dock are in the middle of the screen
+    function stackCenter() { return mapToItem(null, place(restCenter(stackSlot)), 0).x - Window.width / 2; }
     function taskItem(row) { return apps.itemAt(row); }
     function miniItem(row) { return small.itemAt(row); }
-    function itemFor(slot) { return slot === 0 ? padIcon : slot === trashSlot ? trashIcon : slot > appSlots ? small.itemAt(slot - appSlots - 1) : slot > 0 ? apps.itemAt(slot - 1) : divider; }
+    function itemFor(slot) { return slot === 0 ? padIcon : slot === trashSlot ? trashIcon : slot === stackSlot ? stackIcon : slot > stackSlot ? small.itemAt(slot - stackSlot - 1) : slot > 0 ? apps.itemAt(slot - 1) : divider; }
 
     // Frosted glass: windows keep clear of the dock, so what is behind it is the wallpaper. A tiny copy,
     // enlarged and blurred, costs almost nothing.
@@ -126,6 +130,7 @@ Item {
         property bool running: false
         property bool mini: false          // drawn as a small window with the app icon in its corner
         property bool bouncing: false
+        property var pile: []              // a stack: the newest files on top of each other
         property real lift: 0
         readonly property real u: view.restCenter(slot)
         width: view.sizeAt(u); height: width
@@ -154,7 +159,27 @@ Item {
                 }
             }
         }
+        Item {
+            visible: icon.pile.length > 0
+            width: view.base; height: view.base
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
+            transformOrigin: Item.Bottom
+            scale: icon.width / width
+            Repeater {
+                model: icon.pile
+                FileIcon {
+                    required property var modelData
+                    required property int index
+                    readonly property int depth: icon.pile.length - 1 - index
+                    file: modelData
+                    width: view.base * 0.84; height: width
+                    x: (view.base - width) / 2; y: view.base * (0.16 - 0.075 * depth)
+                    scale: 1 - 0.07 * depth; transformOrigin: Item.Top
+                }
+            }
+        }
         Kirigami.Icon {
+            visible: icon.pile.length === 0
             // Drawn once at full size and scaled, so magnifying stays smooth
             readonly property real full: view.live ? Math.round(view.base * view.dock.factor) : view.base
             width: full; height: full
@@ -214,12 +239,13 @@ Item {
         DockIcon {
             required property int index
             required property var model
-            slot: view.appSlots + 1 + index
+            slot: view.stackSlot + 1 + index
             mini: true
             source: model.decoration
             label: model.display || ""
         }
     }
+    DockIcon { id: stackIcon; slot: view.stackSlot; source: "folder-download"; label: "Downloads"; pile: view.dock.downloads.slice(0, 3).reverse() }
     DockIcon { id: trashIcon; slot: view.trashSlot; source: view.dock.trashFull ? "user-trash-full" : "user-trash"; label: "Trash" }
 
     MouseArea {
@@ -259,13 +285,14 @@ Item {
             const slot = view.hovered;
             if (dragging) { dragging = false; view.dock.tasks.syncLaunchers(); return; }
             if (slot !== from || slot < 0) return;
-            const task = slot > 0 && slot <= view.appSlots, mini = slot > view.appSlots && slot < view.trashSlot;
+            const task = slot > 0 && slot <= view.appSlots, mini = slot > view.stackSlot && slot < view.trashSlot;
             if (event.button === Qt.MiddleButton) {
                 if (task) view.dock.tasks.requestNewInstance(view.dock.tasks.makeModelIndex(slot - 1));
             } else if (event.button === Qt.LeftButton) {
                 if (slot === 0) view.launchpad();
                 else if (task) view.dock.activate(slot - 1);
-                else if (mini) view.dock.minis.requestActivate(view.dock.minis.makeModelIndex(slot - view.appSlots - 1));
+                else if (mini) view.dock.minis.requestActivate(view.dock.minis.makeModelIndex(slot - view.stackSlot - 1));
+                else if (slot === view.stackSlot) view.stack();
                 else view.dock.run("kioclient exec trash:/");
             }
         }

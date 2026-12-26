@@ -35,6 +35,16 @@
       "text": "See-through and blurred, as strong as you set it"
     },
     {
+      "id": "stack",
+      "name": "Downloads",
+      "text": "Click the stack in the dock and your newest downloads fan out"
+    },
+    {
+      "id": "volumes",
+      "name": "Disks and gadgets",
+      "text": "Mounted disks on the desktop, with processor, memory and graphics card beside them"
+    },
+    {
       "id": "launchpad",
       "name": "Launchpad",
       "text": "All apps on one screen, with folders"

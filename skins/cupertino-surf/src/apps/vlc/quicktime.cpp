@@ -282,7 +282,7 @@ class QuickTimeLight : public QAbstractButton
 {
 public:
     QuickTimeLight( const char *part, const QString &name, QWidget *parent ) : QAbstractButton( parent ),
-        picture( QStandardPaths::locate( QStandardPaths::GenericDataLocation, QString( "aurorae/themes/CupertinoSurf/%1.svg" ).arg( part ) ) )
+        picture( QStandardPaths::locate( QStandardPaths::GenericDataLocation, QString( QIcon::themeName() == QLatin1String( "KoroSeven" ) ? "aurorae/themes/KoroSeven/player/%1.svg" : "aurorae/themes/CupertinoSurf/%1.svg" ).arg( part ) ) )
     {
         setFixedSize( 16, 16 );
         setToolTip( name ); setAccessibleName( name );
@@ -371,7 +371,9 @@ void QuickTimeStrip::mouseDoubleClickEvent( QMouseEvent * ) { host->isMaximized(
 /* ---- Holding it together ---- */
 bool QuickTime::wanted()
 {
-    return QIcon::themeName() == QLatin1String( "CupertinoSurf" ) && QGuiApplication::platformName() == QLatin1String( "xcb" );
+    // Cupertino Surf and Windows 7 both use this player
+    const QString theme = QIcon::themeName();
+    return ( theme == QLatin1String( "CupertinoSurf" ) || theme == QLatin1String( "KoroSeven" ) ) && QGuiApplication::platformName() == QLatin1String( "xcb" );
 }
 
 // A soft shadow, drawn once and handed to KWin in eight pieces
