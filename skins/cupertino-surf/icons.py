@@ -101,7 +101,10 @@ def package():
     for f in("apple.svg","shutdown.svg","restart.svg"): os.unlink(lk+"/"+f)
     shutil.copytree(b.ROOT+"/src/spotlight",b.OUT+"/plasma/plasmoids/org.cupertinosurf.spotlight",dirs_exist_ok=True); preficons.glyphs(A)
     shutil.copytree(b.ROOT+"/src/applemenu",b.OUT+"/plasma/plasmoids/org.cupertinosurf.applemenu",dirs_exist_ok=True)
-    shutil.copytree(b.ROOT+"/src/preferences",b.OUT+"/apps/preferences",dirs_exist_ok=True)
+    # System Preferences: its window is compiled; without a compiler or on another computer the package brings it
+    prefs=b.OUT+"/apps/preferences"; shutil.copytree(b.ROOT+"/src/preferences",prefs,dirs_exist_ok=True)
+    for f in("main.cpp","build.sh"): os.unlink(prefs+"/"+f)
+    if shutil.which("g++") and subprocess.run(["bash",b.ROOT+"/src/preferences/build.sh",prefs+"/koroui-preferences"]).returncode: print("System Preferences could not be compiled; a simple window opens instead.")
     for d in("konsole","kxmlgui5","yakuake"): shutil.copytree(b.ROOT+"/src/apps/"+d,b.OUT+"/apps/"+d,dirs_exist_ok=True)
     shutil.copytree(b.ROOT+"/src/fonts",b.OUT+"/apps/fonts/cupertino-surf",dirs_exist_ok=True)
     # Yakuake's pictures in dark

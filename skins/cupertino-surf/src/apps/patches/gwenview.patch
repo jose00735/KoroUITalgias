@@ -1,6 +1,484 @@
+--- a/app/gvcore.cpp
++++ b/app/gvcore.cpp
+@@ -23,6 +23,7 @@
+ 
+ // Qt
+ #include <QApplication>
++#include <QIcon>
+ #include <QHBoxLayout>
+ #include <QImageWriter>
+ #include <QLabel>
+@@ -148,6 +149,9 @@
+ 
+         KSharedConfigPtr config = KSharedConfig::openConfig(colorSchemePath);
+         mPalettes[GvCore::NormalPalette] = KColorScheme::createApplicationPalette(config);
++        if (QIcon::themeName() == QLatin1String("KoroSeven")) {
++            mPalettes[GvCore::NormalPalette].setColor(QPalette::Mid, QColor(0xe3, 0xec, 0xf7)); // the row with the folders
++        }
+         QPalette viewPalette = mPalettes[GvCore::NormalPalette];
+ 
+         DocumentView::BackgroundColorMode colorMode = GwenviewConfig::backgroundColorMode();
+@@ -182,6 +186,12 @@
+             viewPalette.setColor(QPalette::ToolTipText, base.lightnessF() > 0.5 ? Qt::black : Qt::white);
+         }
+ 
++        if (QIcon::themeName() == QLatin1String("KoroSeven")) {
++            // KoroUITalgias: the pale blue behind the pictures of the Photo Viewer
++            viewPalette = mPalettes[GvCore::NormalPalette];
++            viewPalette.setColor(QPalette::Base, QColor(0xee, 0xf3, 0xfa));
++            viewPalette.setColor(QPalette::Text, Qt::black);
++        }
+         mPalettes[GvCore::NormalViewPalette] = viewPalette;
+ 
+         // Fullscreen
+--- a/app/koroviewer.h
++++ b/app/koroviewer.h
+@@ -0,0 +1,371 @@
++// KoroUITalgias: Gwenview as the Photo Viewer of Windows 7. The control bar below the picture and the command bar above it.
++// The buttons are the pictures koroseven-viewer-* of the KoroSeven icon theme.
++#ifndef KOROVIEWER_H
++#define KOROVIEWER_H
++
++#include <QAbstractButton>
++#include <QAction>
++#include <QIcon>
++#include <QLayout>
++#include <QMainWindow>
++#include <QMenu>
++#include <QPainter>
++#include <QPainterPath>
++#include <QPointer>
++#include <QProcess>
++#include <QSlider>
++#include <QStandardPaths>
++#include <QTimer>
++#include <QToolBar>
++#include <QToolButton>
++#include <QWidgetAction>
++
++#include <KActionCollection>
++#include <KActionMenu>
++#include <KLocalizedString>
++#include <KXMLGUIFactory>
++#include <KXmlGuiWindow>
++
++#include <cmath>
++#include <functional>
++
++#include <lib/documentview/documentview.h>
++#include <lib/documentview/documentviewcontroller.h>
++
++namespace Gwenview
++{
++class KoroViewer : public QWidget
++{
++public:
++    static bool wanted()
++    {
++        return QIcon::themeName() == QLatin1String("KoroSeven");
++    }
++
++    KoroViewer(KActionCollection *actions, DocumentViewController *controller)
++        : m_actions(actions)
++        , m_controller(controller)
++    {
++        setFixedHeight(63);
++        // Sizes at 96 dpi, from PhotoViewer.dll
++        m_zoom = add("zoom", QSizeF(36.8, 24.8), 36.8, QString());
++        m_zoom->setToolTip(i18nc("@info:tooltip", "Change the display size"));
++        m_zoom->act = [this] {
++            showZoom();
++        };
++        m_fit = add("actual", QSizeF(26.4, 24.8), 26.4, QString());
++        m_fit->act = [this] {
++            trigger(fits() ? "view_actual_size" : "view_zoom_to_fit");
++        };
++        m_previous = add("previous", QSizeF(51.2, 24.8), 51.2, QStringLiteral("go_previous"));
++        m_next = add("next", QSizeF(51.2, 24.8), 51.2, QStringLiteral("go_next"));
++        m_play = add("play", QSizeF(41, 41), 48, QStringLiteral("toggle_slideshow"));
++        m_play->round = true;
++        m_left = add("left", QSizeF(24.8, 24.8), 24.8, QStringLiteral("rotate_left"));
++        m_right = add("right", QSizeF(24.8, 24.8), 24.8, QStringLiteral("rotate_right"));
++        m_delete = add("delete", QSizeF(24.8, 24.8), 24.8, QStringLiteral("file_trash"));
++    }
++
++    // The command bar: menus with a small arrow, like "File" and "Print". Call it after the actions exist and before createGUI()
++    static void addCommands(KXmlGuiWindow *window)
++    {
++        KActionCollection *actions = window->actionCollection();
++        const auto menu = [actions](const char *name, const QString &text) {
++            auto *entry = new KActionMenu(text + QStringLiteral("  \u25be"), actions);
++            entry->setPopupMode(QToolButton::InstantPopup);
++            actions->addAction(QLatin1String(name), entry);
++            return entry;
++        };
++        KActionMenu *file = menu("koro_file", i18nc("@action:intoolbar", "File"));
++        connect(file->menu(), &QMenu::aboutToShow, window, [window, actions, file] {
++            QMenu *list = file->menu();
++            list->clear();
++            const auto put = [list, actions](std::initializer_list<const char *> names) {
++                for (const char *name : names) {
++                    if (QAction *action = actions->action(QLatin1String(name))) {
++                        list->addAction(action);
++                    }
++                }
++                list->addSeparator();
++            };
++            put({"file_open", "file_open_recent", "file_save", "file_save_as"});
++            put({"file_trash", "file_copy_to", "file_rename"});
++            put({"browse", "view", "toggle_thumbnailbar", "toggle_operations_sidebar"});
++            for (const char *name : {"edit", "view", "go", "settings"}) {
++                if (auto *more = qobject_cast<QMenu *>(window->guiFactory()->container(QLatin1String(name), window))) {
++                    list->addMenu(more);
++                }
++            }
++            list->addSeparator();
++            put({"file_show_properties", "file_quit"});
++        });
++        KActionMenu *print = menu("koro_print", i18nc("@action:intoolbar", "Print"));
++        for (const char *name : {"file_print", "file_print_preview"}) {
++            if (QAction *action = actions->action(QLatin1String(name))) {
++                print->addAction(action);
++            }
++        }
++        const auto send = [window, actions](const char *name, const QString &text, const QString &program, const QStringList &before) {
++            auto *entry = new QAction(text, actions);
++            actions->addAction(QLatin1String(name), entry);
++            entry->setVisible(!QStandardPaths::findExecutable(program).isEmpty());
++            connect(entry, &QAction::triggered, window, [window, program, before] {
++                const QString path = window->property("koroPath").toString();
++                if (!path.isEmpty()) {
++                    QProcess::startDetached(program, before + QStringList{path});
++                }
++            });
++        };
++        send("koro_mail", i18nc("@action:intoolbar", "E-mail"), QStringLiteral("xdg-email"), {QStringLiteral("--attach")});
++        send("koro_burn", i18nc("@action:intoolbar", "Burn"), QStringLiteral("k3b"), {});
++        KActionMenu *open = menu("koro_open", i18nc("@action:intoolbar", "Open"));
++        if (QAction *with = actions->action(QStringLiteral("file_open_with")); with && with->menu()) {
++            open->setMenu(with->menu());
++        }
++    }
++
++    static void dress(QMainWindow *window)
++    {
++        auto *bar = window->findChild<QToolBar *>(QStringLiteral("mainToolBar"));
++        if (!bar) {
++            return;
++        }
++        bar->setMovable(false);
++        bar->setToolButtonStyle(Qt::ToolButtonTextOnly);
++        bar->setFixedHeight(31);
++        for (QAction *action : bar->actions()) {
++            if (action->objectName() == QLatin1String("help_contents")) {
++                action->setIcon(QIcon::fromTheme(QStringLiteral("koroseven-help")));
++                if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(action))) {
++                    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
++                }
++            }
++        }
++        bar->setStyleSheet(QStringLiteral(
++            "QToolBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbfdfe, stop:0.5 #ebf2fa, stop:0.51 #dfe9f5, stop:1 #dce7f5); border: 0; border-top: 1px solid #f7fafd; border-bottom: 1px solid #a5b7cc; padding: 0 8px; spacing: 2px; }"
++            "QToolButton { color: #1e395b; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 1px 10px; }"
++            "QToolButton:hover { border-color: #b0c6de; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f8fbfe, stop:0.5 #e3edf8, stop:0.51 #d3e2f2, stop:1 #e2edf9); }"
++            "QToolButton:pressed { border-color: #8aa8c8; background: #cfdff0; }"
++            "QToolButton::menu-indicator { image: none; }"));
++        // The style's own margins would cut the texts in a bar this thin
++        const auto margins = [bar] {
++            bar->layout()->setContentsMargins(1, 1, 1, 1);
++        };
++        margins();
++        QTimer::singleShot(0, bar, margins);
++    }
++
++protected:
++    // One button of the bar. It follows the action of Gwenview that it stands for
++    class Key : public QAbstractButton
++    {
++    public:
++        Key(QWidget *parent, const char *name, qreal picture)
++            : QAbstractButton(parent)
++            , sign(QLatin1String(name))
++            , side(picture)
++        {
++            setFocusPolicy(Qt::NoFocus); // the arrow keys belong to the picture
++            setAttribute(Qt::WA_Hover);
++            connect(this, &QAbstractButton::clicked, this, [this] {
++                if (act) {
++                    act();
++                } else if (action) {
++                    action->trigger();
++                }
++            });
++        }
++        QString sign;
++        qreal side;
++        bool round = false;
++        QPointer<QAction> action;
++        std::function<void()> act;
++
++    protected:
++        bool hitButton(const QPoint &pos) const override
++        {
++            return round ? QLineF(QRectF(rect()).center(), pos).length() <= width() / 2.0 : rect().contains(pos);
++        }
++        // Told apart from underMouse(), which stays when a menu or the full screen took the pointer away
++        void enterEvent(QEnterEvent *event) override
++        {
++            m_hot = true;
++            update();
++            QAbstractButton::enterEvent(event);
++        }
++        void leaveEvent(QEvent *event) override
++        {
++            m_hot = false;
++            update();
++            QAbstractButton::leaveEvent(event);
++        }
++        void hideEvent(QHideEvent *event) override
++        {
++            m_hot = false;
++            QAbstractButton::hideEvent(event);
++        }
++        void paintEvent(QPaintEvent *) override
++        {
++            QPainter p(this);
++            const char *state = !isEnabled() ? "-disabled" : isDown() ? "-pressed" : m_hot ? "-hover" : "";
++            const int s = std::lround(side);
++            QIcon::fromTheme(QStringLiteral("koroseven-viewer-") + sign + QLatin1String(state)).paint(&p, QRect((width() - s) / 2, (height() - s) / 2, s, s));
++        }
++
++    private:
++        bool m_hot = false;
++    };
++
++    void showEvent(QShowEvent *event) override
++    {
++        QWidget::showEvent(event);
++        bind();
++    }
++    void resizeEvent(QResizeEvent *event) override
++    {
++        QWidget::resizeEvent(event);
++        place();
++    }
++
++    void paintEvent(QPaintEvent *) override
++    {
++        QPainter p(this);
++        p.fillRect(rect(), Qt::white);
++        p.setRenderHint(QPainter::Antialiasing);
++        const qreal y = height() / 2.0, x = m_play->geometry().center().x() + 0.5;
++        QPainterPath pill, bulge;
++        pill.addRoundedRect(QRectF(m_plate.left() + 0.5, y - 15, m_plate.width() - 1, 30), 15, 15);
++        bulge.addEllipse(QPointF(x, y), 24, 24);
++        const QPainterPath plate = pill.united(bulge);
++        p.setPen(QPen(QColor(120, 130, 150, 28), 3));
++        p.setBrush(QColor(0xf2, 0xf6, 0xfa));
++        p.drawPath(plate);
++        QLinearGradient line(0, y - 24, 0, y + 24);
++        line.setColorAt(0, QColor(0x58, 0x59, 0x5d, 140));
++        line.setColorAt(0.5, QColor(0x60, 0x5e, 0x66, 110));
++        line.setColorAt(1, QColor(0x80, 0x78, 0x88, 105));
++        p.setPen(QPen(QBrush(line), 1));
++        p.setBrush(Qt::NoBrush);
++        p.drawPath(plate);
++        p.setRenderHint(QPainter::Antialiasing, false);
++        for (int at : m_lines) {
++            p.fillRect(QRect(at, qRound(y) - 9, 1, 19), QColor(0x57, 0x4e, 0x57, 90));
++            p.fillRect(QRect(at + 1, qRound(y) - 9, 1, 19), QColor(255, 255, 255, 150));
++        }
++    }
++
++private:
++    Key *add(const char *name, const QSizeF &size, qreal picture, const QString &action)
++    {
++        auto *key = new Key(this, name, picture);
++        key->setFixedSize(size.toSize());
++        key->setProperty("koroAction", action);
++        m_keys.append(key);
++        return key;
++    }
++
++    // Some actions are made after this bar
++    void bind()
++    {
++        for (Key *key : std::as_const(m_keys)) {
++            QAction *action = m_actions->action(key->property("koroAction").toString());
++            if (!action || key->action == action) {
++                continue;
++            }
++            key->action = action;
++            const auto follow = [key, action] {
++                key->setEnabled(action->isEnabled());
++                key->setToolTip(action->toolTip());
++            };
++            connect(action, &QAction::changed, key, follow);
++            follow();
++        }
++        if (QAction *fit = m_actions->action(QStringLiteral("view_zoom_to_fit")); fit && !m_bound) {
++            m_bound = true;
++            const auto follow = [this, fit] {
++                m_fit->sign = fits() ? QStringLiteral("actual") : QStringLiteral("fit");
++                QAction *next = m_actions->action(fits() ? QStringLiteral("view_actual_size") : QStringLiteral("view_zoom_to_fit"));
++                m_fit->setToolTip(next ? next->toolTip() : QString());
++                m_fit->setEnabled(fit->isEnabled());
++                m_zoom->setEnabled(fit->isEnabled());
++                m_fit->update();
++            };
++            connect(fit, &QAction::changed, this, follow);
++            follow();
++        }
++    }
++
++    bool fits() const
++    {
++        const QAction *fit = m_actions->action(QStringLiteral("view_zoom_to_fit"));
++        return fit && fit->isChecked();
++    }
++    void trigger(const char *name)
++    {
++        if (QAction *action = m_actions->action(QLatin1String(name))) {
++            action->trigger();
++        }
++    }
++
++    // The slider that stands above the magnifier
++    void showZoom()
++    {
++        const QPointer<DocumentView> view = m_controller->view();
++        if (!view || !view->canZoom()) {
++            return;
++        }
++        auto *menu = new QMenu(this);
++        menu->setAttribute(Qt::WA_DeleteOnClose);
++        auto *slider = new QSlider(Qt::Vertical);
++        const qreal low = std::log(view->minimumZoom()), high = std::log(qreal(DocumentView::MaximumZoom));
++        slider->setRange(0, 1000);
++        slider->setFixedSize(30, 130);
++        slider->setValue(high > low ? std::lround(1000 * (std::log(view->zoom()) - low) / (high - low)) : 0);
++        connect(slider, &QSlider::valueChanged, view, [view, low, high](int value) {
++            view->setZoomToFit(false);
++            view->setZoom(std::exp(low + (high - low) * value / 1000));
++        });
++        auto *holder = new QWidgetAction(menu);
++        holder->setDefaultWidget(slider);
++        menu->addAction(holder);
++        menu->popup(m_zoom->mapToGlobal(QPoint((m_zoom->width() - menu->sizeHint().width()) / 2, -menu->sizeHint().height() - 4)));
++    }
++
++    void place()
++    {
++        // The round button is in the middle of the window; the rest stands around it
++        const int x = width() / 2, y = height() / 2;
++        const auto at = [y](Key *key, int left) {
++            key->move(left, y - key->height() / 2);
++        };
++        at(m_play, x - m_play->width() / 2);
++        at(m_previous, x - 17 - m_previous->width());
++        at(m_next, x + 18);
++        int left = m_previous->x() - 9;
++        m_lines = {left};
++        at(m_fit, left - 6 - m_fit->width());
++        at(m_zoom, m_fit->x() - 8 - m_zoom->width());
++        int right = m_next->geometry().right() + 8;
++        m_lines << right;
++        at(m_left, right + 3);
++        at(m_right, m_left->geometry().right() + 3);
++        right = m_right->geometry().right() + 6;
++        m_lines << right;
++        at(m_delete, right + 6);
++        const int half = m_delete->geometry().right() + 12 - x; // as far to the left as to the right
++        m_plate = QRect(QPoint(x - half, 0), QPoint(x + half, height()));
++        update();
++    }
++
++    KActionCollection *const m_actions;
++    DocumentViewController *const m_controller;
++    QList<Key *> m_keys;
++    Key *m_zoom, *m_fit, *m_previous, *m_next, *m_play, *m_left, *m_right, *m_delete;
++    QList<int> m_lines;
++    QRect m_plate;
++    bool m_bound = false;
++};
++
++} // namespace
++
++#endif
 --- a/app/mainwindow.cpp
 +++ b/app/mainwindow.cpp
-@@ -1130,6 +1130,10 @@
+@@ -97,6 +97,7 @@
+ #include "sidebar.h"
+ #include "splitter.h"
+ #include "startmainpage.h"
++#include "koroviewer.h"
+ #include "thumbnailviewhelper.h"
+ #include <lib/archiveutils.h>
+ #include <lib/contextmanager.h>
+@@ -174,6 +175,7 @@
+     QSplitter *mCentralSplitter = nullptr;
+     QWidget *mContentWidget = nullptr;
+     ViewMainPage *mViewMainPage = nullptr;
++    bool mKoroSideBar = false; // KoroUITalgias: the Photo Viewer starts without a side bar
+     KUrlNavigator *mUrlNavigator = nullptr;
+     ThumbnailView *mThumbnailView = nullptr;
+     ThumbnailView *mActiveThumbnailView = nullptr;
+@@ -847,6 +849,9 @@
+         case BrowseMainPageId:
+             return GwenviewConfig::sideBarVisible();
+         case ViewMainPageId:
++            if (KoroViewer::wanted() && !q->isFullScreen()) {
++                return mKoroSideBar;
++            }
+             return q->isFullScreen()              ? GwenviewConfig::sideBarVisibleViewModeFullScreen()
+                 : GwenviewConfig::spotlightMode() ? GwenviewConfig::sideBarVisibleSpotlightMode()
+                                                   : GwenviewConfig::sideBarVisible();
+@@ -864,6 +869,10 @@
+             GwenviewConfig::setSideBarVisible(visible);
+             break;
+         case ViewMainPageId:
++            if (KoroViewer::wanted() && !q->isFullScreen()) {
++                mKoroSideBar = visible;
++                break;
++            }
+             q->isFullScreen()                     ? GwenviewConfig::setSideBarVisibleViewModeFullScreen(visible)
+                 : GwenviewConfig::spotlightMode() ? GwenviewConfig::setSideBarVisibleSpotlightMode(visible)
+                                                   : GwenviewConfig::setSideBarVisible(visible);
+@@ -880,6 +889,9 @@
+         case BrowseMainPageId:
+             return GwenviewConfig::statusBarVisibleBrowseMode();
+         case ViewMainPageId:
++            if (KoroViewer::wanted() && !q->isFullScreen()) {
++                return true;
++            }
+             return q->isFullScreen()              ? GwenviewConfig::statusBarVisibleViewModeFullScreen()
+                 : GwenviewConfig::spotlightMode() ? GwenviewConfig::statusBarVisibleSpotlightMode()
+                                                   : GwenviewConfig::statusBarVisibleViewMode();
+@@ -897,6 +909,9 @@
+             GwenviewConfig::setStatusBarVisibleBrowseMode(visible);
+             break;
+         case ViewMainPageId:
++            if (KoroViewer::wanted() && !q->isFullScreen()) {
++                break;
++            }
+             q->isFullScreen()                     ? GwenviewConfig::setStatusBarVisibleViewModeFullScreen(visible)
+                 : GwenviewConfig::spotlightMode() ? GwenviewConfig::setStatusBarVisibleSpotlightMode(visible)
+                                                   : GwenviewConfig::setStatusBarVisibleViewMode(visible);
+@@ -1085,7 +1100,13 @@
+     d->updateActions();
+     updatePreviousNextActions();
+ 
++    if (KoroViewer::wanted()) {
++        KoroViewer::addCommands(this);
++    }
+     createGUI();
++    if (KoroViewer::wanted()) {
++        KoroViewer::dress(this);
++    }
+     loadConfig();
+ 
+     QImageReader::setAllocationLimit(2000);
+@@ -1130,8 +1151,19 @@
  
  void MainWindow::setCaption(const QString &caption)
  {
@@ -10,11 +488,28 @@
 +    }
      // Keep a trace of caption to use it in slotModifiedDocumentListChanged()
      d->mCaption = caption;
++    if (KoroViewer::wanted()) {
++        QGuiApplication::setApplicationDisplayName(QString());
++        // Of a folder only the name
++        const QString name = caption.startsWith(QLatin1Char('/')) && caption.size() > 1 ? caption.section(QLatin1Char('/'), -1, -1, QString::SectionSkipEmpty) : caption;
++        KXmlGuiWindow::setCaption(name.isEmpty() ? i18nc("@title:window", "Windows Photo Viewer") : i18nc("@title:window", "%1 - Windows Photo Viewer", name));
++        return;
++    }
      KXmlGuiWindow::setCaption(caption);
-@@ -1145,6 +1149,12 @@
+ }
+ 
+@@ -1145,6 +1177,20 @@
  {
      const QUrl url = d->mContextManager->currentUrl();
      const QList<QUrl> list = DocumentFactory::instance()->modifiedDocumentList();
++    if (KoroViewer::wanted()) {
++        setProperty("koroPath", url.isLocalFile() ? url.toLocalFile() : QString());
++        QGuiApplication::setApplicationDisplayName(QString());
++        d->mCaption = caption;
++        const QString name = d->mCurrentMainPageId == ViewMainPageId && !url.fileName().isEmpty() ? url.fileName() : caption;
++        KXmlGuiWindow::setCaption(i18nc("@title:window", "%1 - Windows Photo Viewer", name), list.contains(url));
++        return;
++    }
 +    // Cupertino Surf: only the file name, like Preview
 +    if (QIcon::themeName() == QLatin1String("CupertinoSurf") && !url.fileName().isEmpty()) {
 +        QGuiApplication::setApplicationDisplayName(QString());
@@ -24,6 +519,87 @@
      setCaption(caption, list.contains(url));
  }
  
+--- a/app/viewmainpage.cpp
++++ b/app/viewmainpage.cpp
+@@ -42,6 +42,7 @@
+ 
+ // Local
+ #include "fileoperations.h"
++#include "koroviewer.h"
+ #include "gwenview_app_debug.h"
+ #include "splitter.h"
+ #include "spotlightmode.h"
+@@ -155,7 +156,13 @@
+         labelMargins.setRight(15);
+         mDocumentCountLabel->setContentsMargins(labelMargins);
+ 
+-        auto statusBarContainerLayout = new QHBoxLayout(mStatusBarContainer);
++        // KoroUITalgias: the Photo Viewer's control bar takes the place of these; they stay, because the rest of the program uses them
++        QWidget *statusBarParts = mStatusBarContainer;
++        if (KoroViewer::wanted()) {
++            statusBarParts = new QWidget(q);
++            statusBarParts->hide();
++        }
++        auto statusBarContainerLayout = new QHBoxLayout(statusBarParts);
+         // Use toolbar-like margins and spacing
+         int margins = q->style()->pixelMetric(QStyle::PM_ToolBarItemMargin) + q->style()->pixelMetric(QStyle::PM_ToolBarFrameWidth);
+         statusBarContainerLayout->setContentsMargins(margins, margins, margins, margins);
+@@ -200,7 +207,7 @@
+         mThumbnailSplitter->setSizes(GwenviewConfig::thumbnailSplitterSizes());
+         // Show the thumbnail bar after setting the parent to avoid recreating
+         // the native window and to avoid QTBUG-87345.
+-        mThumbnailBar->setVisible(GwenviewConfig::thumbnailBarIsVisible());
++        mThumbnailBar->setVisible(GwenviewConfig::thumbnailBarIsVisible() && !KoroViewer::wanted());
+         mThumbnailBar->installEventFilter(q);
+ 
+         auto viewMainPageLayout = new QVBoxLayout(q);
+@@ -211,6 +218,11 @@
+         //--
+         mDocumentViewController = new DocumentViewController(mActionCollection, q);
+         mDocumentViewController->setZoomWidget(mZoomWidget);
++        if (KoroViewer::wanted()) {
++            auto koroLayout = new QVBoxLayout(mStatusBarContainer);
++            koroLayout->setContentsMargins(0, 0, 0, 0);
++            koroLayout->addWidget(new KoroViewer(mActionCollection, mDocumentViewController));
++        }
+         mDocumentViewController->setToolContainer(mToolContainer);
+         mSynchronizer = new DocumentViewSynchronizer(&mDocumentViews, q);
+     }
+@@ -424,7 +436,9 @@
+     connect(d->mThumbnailSplitter, &QSplitter::splitterMoved, this, [this]() {
+         // The splitter can be moved until the bar has a size of zero which makes it invisible.
+         const bool isThumbnailBarVisible = d->mThumbnailSplitter->sizes().constLast() > 0;
+-        GwenviewConfig::setThumbnailBarIsVisible(isThumbnailBarVisible);
++        if (!KoroViewer::wanted()) {
++            GwenviewConfig::setThumbnailBarIsVisible(isThumbnailBarVisible);
++        }
+         d->mToggleThumbnailBarAction->setChecked(isThumbnailBarVisible);
+     });
+ 
+@@ -465,8 +479,10 @@
+     d->mThumbnailSplitter->setOrientation(orientation == Qt::Horizontal ? Qt::Vertical : Qt::Horizontal);
+     d->mThumbnailBar->setOrientation(orientation);
+     d->setupThumbnailBarStyleSheet();
+-    d->mThumbnailBar->setVisible(GwenviewConfig::thumbnailBarIsVisible());
+-    d->mToggleThumbnailBarAction->setChecked(GwenviewConfig::thumbnailBarIsVisible());
++    // The Photo Viewer has no strip of thumbnails; it can be opened, but the other skins keep their setting
++    const bool strip = KoroViewer::wanted() ? d->mToggleThumbnailBarAction->isChecked() : GwenviewConfig::thumbnailBarIsVisible();
++    d->mThumbnailBar->setVisible(strip);
++    d->mToggleThumbnailBarAction->setChecked(strip);
+ 
+     int oldRowCount = d->mThumbnailBar->rowCount();
+     int newRowCount = GwenviewConfig::thumbnailBarRowCount();
+@@ -496,7 +512,9 @@
+ void ViewMainPage::saveConfig()
+ {
+     d->saveSplitterConfig();
+-    GwenviewConfig::setThumbnailBarIsVisible(d->mToggleThumbnailBarAction->isChecked());
++    if (!KoroViewer::wanted()) {
++        GwenviewConfig::setThumbnailBarIsVisible(d->mToggleThumbnailBarAction->isChecked());
++    }
+ }
+ 
+ void ViewMainPage::setThumbnailBarVisibility(bool visible)
 --- a/lib/waylandgestures/waylandgestures.cpp
 +++ b/lib/waylandgestures/waylandgestures.cpp
 @@ -82,17 +82,30 @@

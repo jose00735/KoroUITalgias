@@ -1,7 +1,7 @@
 # Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
 # With the skins in it, it contains artwork of Apple, and of Microsoft if you gave it your Windows 7 disk: for your own computers only, do not publish the package.
 pkgname=korouitalgias
-pkgver=1.2.1
+pkgver=1.2.2
 pkgrel=1
 pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
 arch=(x86_64)
@@ -33,7 +33,10 @@ options=(!strip !debug)
 
 build() {
   # The Control Panel of the Windows 7 skin
-  bash "$startdir/../../skins/win7/src/controlpanel/build.sh" "$srcdir/koroui-control-panel"
+  bash "$startdir/../../skins/win7/src/controlpanel/build.sh" "$srcdir/koroui-control-panel" &
+  # System Preferences of the Mac skin
+  bash "$startdir/../../skins/cupertino-surf/src/preferences/build.sh" "$srcdir/koroui-preferences"
+  wait $!
 }
 
 package() {
@@ -51,7 +54,8 @@ package() {
   [ ! -d "$src/skins/cupertino-surf/previews" ] || cp -r "$src/skins/cupertino-surf/previews" "$s/"
   cp -r "$src"/skins/cupertino-surf/src/apps/{patches,vlc,kvantum} "$s/src/apps/"; cp -r "$src/skins/cupertino-surf/src/shell" "$s/src/"
   [ ! -d "$src/skins/cupertino-surf/assets/drop-in" ] || find "$src/skins/cupertino-surf/assets/drop-in" -maxdepth 1 -type f \( -name 'wallpaper.*' -o -name 'login.*' \) -exec cp {} "$s/assets/drop-in/" \;
-  rm -f "$to/skins/win7/dist/apps/controlpanel/koroui-control-panel"   # the compiled one is in /usr/lib
+  # The compiled ones are in /usr/lib
+  rm -f "$to/skins/win7/dist/apps/controlpanel/koroui-control-panel" "$to/skins/cupertino-surf/dist/apps/preferences/koroui-preferences"
   find "$to" -name __pycache__ -prune -exec rm -r {} +
   # Programs, and what Plasma finds by itself
   ln -s /usr/share/korouitalgias/tools/koroui "$pkgdir/usr/bin/koroui"
@@ -68,5 +72,5 @@ package() {
   # The sources may be on a disk that does not keep modes
   find "$pkgdir" -type d -exec chmod 755 {} +; find "$pkgdir" -type f -exec chmod 644 {} +
   grep -rlIZ '^#!' "$to" "$pkgdir/usr/bin" | xargs -0 chmod 755
-  install -Dm755 "$srcdir/koroui-control-panel" "$pkgdir/usr/lib/korouitalgias/koroui-control-panel"
+  for s in koroui-control-panel koroui-preferences; do install -Dm755 "$srcdir/$s" "$pkgdir/usr/lib/korouitalgias/$s"; done
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="gwenview" version="1">
+    <ToolBar name="mainToolBar" noMerge="1" iconText="textonly">
+        <text>Command Bar</text>
+        <Action name="koro_file"/>
+        <Action name="koro_print"/>
+        <Action name="koro_mail"/>
+        <Action name="koro_burn"/>
+        <Action name="koro_open"/>
+        <Spacer name="sp"/>
+        <Action name="help_contents"/>
+    </ToolBar>
+</gui>

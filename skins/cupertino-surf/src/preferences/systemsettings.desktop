@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=System Preferences
+Comment=Change how your computer looks and works
+Exec=sh @DIR@/run.sh
+Icon=systemsettings
+Categories=Qt;KDE;Settings;
+Keywords=settings;preferences;control panel;system settings;
+StartupNotify=true
+X-KDE-Shortcuts=Tools,Meta+I
+Actions=desktop;displays;sound;
+
+[Desktop Action desktop]
+Name=Desktop & Screen Saver
+Exec=sh @DIR@/run.sh kcm_wallpaper
+
+[Desktop Action displays]
+Name=Displays
+Exec=sh @DIR@/run.sh kcm_kscreen
+
+[Desktop Action sound]
+Name=Sound
+Exec=sh @DIR@/run.sh kcm_pulseaudio

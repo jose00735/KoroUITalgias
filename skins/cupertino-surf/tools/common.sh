@@ -128,13 +128,17 @@ apply_apps() {
   sed -i "s#%h/@REL@/#$DATA/#" "$DATA/systemd/user/plasma-plasmashell.service.d/cupertino-surf.conf"
   systemctl --user daemon-reload 2>/dev/null || true; busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
   put "$here/tools/mode.sh" cupertino-surf/mode.sh; put "$here/tools/common.sh" cupertino-surf/common.sh; chmod +x "$DATA/cupertino-surf/mode.sh"
-  put "$here/dist/apps/preferences/main.qml" cupertino-surf/preferences/main.qml; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/cupertino-surf/preferences/main.qml"
+  # System Preferences. Its files say where they are; the entry for systemsettings makes the Dock, Launchpad and Spotlight open it
+  a=$DATA/cupertino-surf/preferences
+  for f in "$here"/dist/apps/preferences/*; do case $f in *.desktop) ;; *) put "$f" "cupertino-surf/preferences/$(basename "$f")";; esac; done
+  sed -i "s#@DIR@#$a#" "$a"/*.qml; chmod +x "$a/run.sh"; [ ! -f "$a/koroui-preferences" ] || chmod +x "$a/koroui-preferences"
   put "$here/tools/blur.sh" cupertino-surf/blur.sh; chmod +x "$DATA/cupertino-surf/blur.sh"
-  put "$here/dist/apps/preferences/blur.qml" cupertino-surf/preferences/blur.qml; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/cupertino-surf/preferences/blur.qml"
   # KDE's System Settings lists this one under Appearance
   put "$here/dist/apps/preferences/cupertinosurf-blur.desktop" plasma/systemsettings/externalmodules/cupertinosurf-blur.desktop; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/plasma/systemsettings/externalmodules/cupertinosurf-blur.desktop"
-  sed "s#@DIR@#$DATA/cupertino-surf/preferences#" "$here/dist/apps/preferences/org.cupertinosurf.preferences.desktop" > "$STATE/prefs.desktop"
-  put "$STATE/prefs.desktop" applications/org.cupertinosurf.preferences.desktop; rm -f "$STATE/prefs.desktop"
+  for f in org.cupertinosurf.preferences systemsettings; do
+    sed "s#@DIR@#$a#" "$here/dist/apps/preferences/$f.desktop" > "$STATE/prefs.desktop"
+    put "$STATE/prefs.desktop" "applications/$f.desktop"; rm -f "$STATE/prefs.desktop"
+  done
   setk konsolerc "Desktop Entry" DefaultProfile CupertinoBasic.profile; setk konsolerc KonsoleWindow RememberWindowSize false bool
   setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
   setk dolphinrc DetailsMode IconSize 16; setk dolphinrc DetailsMode PreviewSize 16; setk dolphinrc General TabStyle FullWidth
@@ -231,6 +235,7 @@ save_pins() {
 }
 load_pins() {
   [ -s "$PINS" ] || return 0
+  sed -i "s#applications:org.cupertinosurf.preferences.desktop#applications:systemsettings.desktop#" "$PINS"   # one name for System Preferences
   timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var wanted = $(python3 -c 'import json,sys; print(json.dumps([p for p in open(sys.argv[1]).read().strip().split(",") if p]))' "$PINS"); $(cat "$mac_tools/pins.js")" >/dev/null 2>&1 || true
 }
 stop_shell() { managed=0; if systemctl --user is-active -q plasma-plasmashell.service 2>/dev/null; then managed=1; systemctl --user stop plasma-plasmashell.service; elif [ -n "${KORO_SHELL:-}" ]; then kquitapp6 plasmashell >/dev/null 2>&1 || true; sleep 2; fi; }

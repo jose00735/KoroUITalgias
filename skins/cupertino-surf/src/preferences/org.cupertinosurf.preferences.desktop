@@ -2,8 +2,8 @@
 Type=Application
 Name=System Preferences
 Comment=Change how your computer looks and works
-Exec=env QT_QUICK_CONTROLS_STYLE=org.kde.desktop qml6 --apptype widget @DIR@/main.qml
+Exec=sh @DIR@/run.sh
 Icon=systemsettings
 Categories=Qt;KDE;Settings;
-StartupWMClass=org.qt-project.qml
+NoDisplay=true
 Keywords=settings;preferences;control panel;

@@ -2,6 +2,7 @@
 import glob, os, re, shutil, struct, subprocess
 from concurrent.futures import ThreadPoolExecutor
 import build as b
+import buttons
 A, OUT = b.A, b.OUT
 
 # ---- Icons. "file:number" as in Windows; imageres unless a file is named
@@ -174,14 +175,8 @@ def tray(d):
     out("drive-removable-media-tray device-notifier", '<path d="M8 2.500H14V7H15.500V15L13.500 19.500H8.500L6.500 15V7H8ZM9.500 4V7H12.500V4Z" fill-rule="evenodd"/>')
     out("input-keyboard-virtual-on input-keyboard-virtual-off input-keyboard-virtual input-keyboard-tray", '<path d="M2.500 6H19.500V16H2.500ZM4 7.500V9.200H5.700V7.500ZM7 7.500V9.200H8.700V7.500ZM10 7.500V9.200H11.700V7.500ZM13 7.500V9.200H14.700V7.500ZM16 7.500V9.200H17.700V7.500ZM4 10.500V12.200H5.700V10.500ZM7 10.500V12.200H14.700V10.500ZM16 10.500V12.200H17.700V10.500ZM6 13.200V14.700H16V13.200Z" fill-rule="evenodd"/>')
 
-    # Back and Forward of Explorer: a round blue glass button, clear glass while there is nowhere to go
-    for name, arrow in (("back", "M12.300 5.800L7 11.500L12.300 17.200L14.600 15L12.900 13.100H17.500V9.900H12.900L14.600 8Z"), ("forward", "M11.700 5.800L17 11.500L11.700 17.200L9.400 15L11.100 13.100H6.500V9.900H11.100L9.400 8Z")):
-        grad = lambda i, *st: '<linearGradient id="%s" x1="0" y1="0" x2="0" y2="1">%s</linearGradient>' % (i, "".join('<stop offset="%g" stop-color="%s" stop-opacity="%g"/>' % x for x in st))
-        with open("%s/koroseven-%s.svg" % (d, name), "w") as f:
-            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 23 23"><defs>%s%s</defs>'
-                    '<circle cx="11.500" cy="11.500" r="11" fill="#ffffff" fill-opacity="0.55"/><circle cx="11.500" cy="11.500" r="10.300" fill="url(#a)" stroke="#123a7c" stroke-width="0.900"/>'
-                    '<path d="M2 11.500A9.500 9.500 0 0 1 21 11.500C15 13 8 13 2 11.500Z" fill="url(#b)"/><path d="%s" fill="#ffffff" stroke="#17417f" stroke-width="0.700" stroke-linejoin="round"/></svg>'
-                    % (grad("a", (0, "#6fa6e2", 1), (.48, "#2f6cc4", 1), (.52, "#0f49a6", 1), (1, "#4fc3f7", 1)), grad("b", (0, "#ffffff", .75), (1, "#ffffff", .12)), arrow))
+    # Back and Forward of Explorer, the control bar of the Photo Viewer: every button in its four states
+    buttons.write(d)
 
     # Right end of Explorer's command bar: size of the pictures, preview pane, help
     small = lambda name, body: open("%s/koroseven-%s.svg" % (d, name), "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">%s</svg>' % body)

@@ -38,6 +38,7 @@ apply_apps() {
   setk kdeglobals "Toolbar style" ToolButtonStyle TextBesideIcon; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars TextBesideIcon
   setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
   setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
+  setk gwenviewrc MainWindow MenuBar Disabled
   setk dolphinrc DetailsMode IconSize 16; setk dolphinrc DetailsMode PreviewSize 16; setk dolphinrc PlacesPanel IconSize 16
 }
 # The seldom used symbols of the notification area go behind its arrow. Once per taskbar, so what you change later stays.

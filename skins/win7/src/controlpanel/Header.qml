@@ -4,9 +4,24 @@ import org.kde.kirigami as Kirigami
 
 Item {
     id: bar
-    // The same glass as the window frame around it
-    Rectangle { anchors.fill: parent; color: Qt.tint(panel.glass, "#52ffffff"); opacity: panel.front ? 0.64 : 0.52 }
-    Rectangle { anchors.fill: parent; gradient: Gradient { GradientStop { position: 0; color: "#30ffffff" } GradientStop { position: 1; color: "#10ffffff" } } }
+    // The same glass as the window frame around it (see aurorae() in build.py): its shades and the light on its left run on from the title
+    Rectangle {
+        anchors.fill: parent; opacity: panel.front ? 0.62 : 0.50
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.tint(panel.glass, "#69ffffff") }
+            GradientStop { position: Math.min(0.9, 12 / Math.max(1, bar.height)); color: Qt.tint(panel.glass, "#52ffffff") }
+            GradientStop { position: 1; color: Qt.tint(panel.glass, "#54ffffff") }
+        }
+    }
+    Rectangle {
+        width: 34; height: parent.height; opacity: panel.front ? 0.62 : 0.50
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "#7effffff" }
+            GradientStop { position: 6 / 34; color: "#6bffffff" }
+            GradientStop { position: 1; color: "#00ffffff" }
+        }
+    }
     Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1; color: "#70304a68" }
 
     component Turn: Item {
@@ -15,30 +30,19 @@ Item {
         property bool mirrored: false
         property string label
         signal clicked()
-        width: 27; height: 27
-        Canvas {
+        width: 30; height: 30
+        Kirigami.Icon {
             anchors.fill: parent
-            readonly property int state: !turn.ready ? 0 : touch.pressed ? 3 : touch.containsMouse ? 2 : 1
-            onStateChanged: requestPaint()
-            onPaint: {
-                const c = getContext("2d"), m = width / 2; c.reset(); c.translate(m, m); if (turn.mirrored) c.scale(-1, 1);
-                const looks = [["#e8eef5", "#b9c7d6", "#d6e0ea", "#7b8ea3"], ["#8fc0ee", "#2b66ac", "#4fa3e8", "#1c3f6e"], ["#b9dcfb", "#3a80d0", "#6fc4ff", "#1c3f6e"], ["#5e93c8", "#1c4d88", "#3a80bf", "#132e52"]][state];
-                let g = c.createLinearGradient(0, -m, 0, m); g.addColorStop(0, looks[0]); g.addColorStop(0.5, looks[1]); g.addColorStop(0.52, looks[1]); g.addColorStop(1, looks[2]);
-                c.globalAlpha = state === 0 ? 0.6 : 1;
-                c.fillStyle = g; c.beginPath(); c.arc(0, 0, m - 1.5, 0, 7); c.fill();
-                c.strokeStyle = looks[3]; c.lineWidth = 1.2; c.stroke();
-                c.strokeStyle = "rgba(255,255,255,0.65)"; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, m - 2.8, 0, 7); c.stroke();
-                c.strokeStyle = "white"; c.lineWidth = 2.6; c.lineCap = "round"; c.lineJoin = "round";
-                c.beginPath(); c.moveTo(5.5, 0); c.lineTo(-5, 0); c.moveTo(-0.5, -4.8); c.lineTo(-5.4, 0); c.lineTo(-0.5, 4.8); c.stroke();
-            }
+            source: "koroseven-" + (turn.mirrored ? "forward" : "back") + (!turn.ready ? "-disabled" : touch.pressed ? "-pressed" : touch.containsMouse ? "-hover" : "")
+            animated: false
         }
         MouseArea { id: touch; anchors.fill: parent; hoverEnabled: true; enabled: turn.ready; onClicked: turn.clicked() }
         Accessible.role: Accessible.Button
         Accessible.name: label
         Accessible.onPressAction: if (ready) clicked()
     }
-    Turn { id: back; x: 4; anchors.verticalCenter: parent.verticalCenter; label: "Back"; ready: panel.canBack; onClicked: panel.back() }
-    Turn { id: forward; x: 33; anchors.verticalCenter: parent.verticalCenter; mirrored: true; label: "Forward"; ready: panel.canForward; onClicked: panel.forward() }
+    Turn { id: back; x: 2; anchors.verticalCenter: parent.verticalCenter; label: "Back"; ready: panel.canBack; onClicked: panel.back() }
+    Turn { id: forward; x: 32; anchors.verticalCenter: parent.verticalCenter; mirrored: true; label: "Forward"; ready: panel.canForward; onClicked: panel.forward() }
 
     component Field: Rectangle {
         height: 24; y: 6

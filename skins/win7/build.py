@@ -108,9 +108,9 @@ def aurorae():
                   body([(PAD, "#ffffff/%.2f" % (white * .55)), (PAD + 11, "#ffffff/%.2f" % (white * .22)), (PAD + 15, "#ffffff/0.04"), (PAD + TITLE, "#ffffff/0")]),
                   ring("#ffffff/%.2f" % white, PAD + 1, R - 1), ring(dark, PAD, R),
                   # No line under the title: the glass runs on into the address row of Explorer and the Control Panel
-                  ring("#ffffff/0.55", tuple(v - 2 for v in hole), (0, 0, 1.5, 1.5), (1, 0, 1, 1)), ring("#14283f/0.66" if not state else "#14283f/0.40", tuple(v - 1 for v in hole), (0, 0, .5, .5), (1, 0, 1, 1))]
+                  ring("#ffffff/0.55", (hole[0] - 2, hole[1], hole[2] - 2, hole[3] - 2), (0, 0, 1.5, 1.5), (1, 0, 1, 1)), ring("#14283f/0.66" if not state else "#14283f/0.40", (hole[0] - 1, hole[1], hole[2] - 1, hole[3] - 1), (0, 0, .5, .5), (1, 0, 1, 1))]
         s.nine("decoration" + state, w, h, (cl, ct, cl, cb), layers, mid="-center")
-        s.one("decoration-maximized%s-center" % state, 16, 24, [fill([(0, "%s/%.2f" % (top, a + .12)), (24, "%s/%.2f" % (low, a + .12))]), fill([(0, "#ffffff/0.28"), (11, "#ffffff/0.10"), (13, "#ffffff/0")]), fill("#14283f/0.6", (0, 23, 0, 0))])
+        s.one("decoration-maximized%s-center" % state, 16, 24, [fill([(0, "%s/%.2f" % (top, a + .12)), (24, "%s/%.2f" % (low, a + .12))]), fill([(0, "#ffffff/0.28"), (11, "#ffffff/0.10"), (13, "#ffffff/0")])])
     s.nine("mask", 48, 48, 12, [fill("#000000", 0, R)], mid="-center")
     s.hint("hint-stretch-borders", 4, 4)
     s.save(d + "/decoration.svg")

@@ -1,6 +1,6 @@
 --- a/src/cupertinoglass.h
 +++ b/src/cupertinoglass.h
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,155 @@
 +// KoroUITalgias: makes one part of a window (the child named "cupertinoSide"; in the Windows 7 skin the first toolbar) see-through, with KWin's blur behind it.
 +// The rest of the window keeps its normal background.
 +#ifndef CUPERTINO_GLASS_H
@@ -13,6 +13,7 @@
 +#include <QEvent>
 +#include <QGuiApplication>
 +#include <QIcon>
++#include <QLinearGradient>
 +#include <QPainter>
 +#include <QPaintEvent>
 +#include <QPointer>
@@ -85,11 +86,30 @@
 +                if (m_seven) {
 +                    // The same glass as the window frame around it
 +                    const bool blurs = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
-+                    QColor glass(0xb5, 0xd9, 0xfd);
-+                    glass.setAlphaF(!blurs ? 1.0 : m_window->isActiveWindow() ? 0.64 : 0.52);
++                    // (see aurorae() in build.py): its shades run on from the title, and so does the light on its left
++                    const bool active = m_window->isActiveWindow();
++                    const auto shade = [](const char *name, qreal alpha) {
++                        QColor c(QLatin1String{name});
++                        c.setAlphaF(alpha);
++                        return c;
++                    };
++                    const qreal alpha = !blurs ? 1.0 : (active ? 0.62 : 0.50) + (m_window->isMaximized() ? 0.12 : 0);
++                    QLinearGradient glass(0, 0, 0, 220);
++                    glass.setColorAt(0, shade(m_window->isMaximized() ? "#a0cffd" : "#abd5fd", alpha));
++                    glass.setColorAt(12.0 / 220, shade("#a0cffd", alpha));
++                    glass.setColorAt(1, shade("#aed6fd", alpha));
++                    const qreal white = active ? 0.62 : 0.50;
++                    QLinearGradient light(-8, 0, 34, 0);
++                    light.setColorAt(0, shade("#ffffff", white * 0.62));
++                    light.setColorAt(14.0 / 42, shade("#ffffff", white * 0.42));
++                    light.setColorAt(1, shade("#ffffff", 0));
 +                    painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().intersected(side()));
 +                    painter.setCompositionMode(QPainter::CompositionMode_Source);
 +                    painter.fillRect(side(), glass);
++                    if (!m_window->isMaximized()) {
++                        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
++                        painter.fillRect(side(), light);
++                    }
 +                }
 +            }
 +            break;
@@ -575,7 +595,7 @@
       * under "search" rather than under the folder, and is left by navigating and by a redirection
 --- a/src/korobar.h
 +++ b/src/korobar.h
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,279 @@
 +// KoroUITalgias: what Finder and Explorer have around the files. Only used while one of its skins is on.
 +//   Cupertino Surf   a gray bar along the whole window: how much is here, and the size of the icons
 +//   KoroSeven        the details pane along the whole window, and the command bar under the address
@@ -594,6 +614,7 @@
 +#include <QLocale>
 +#include <QMainWindow>
 +#include <QMenu>
++#include <QLayout>
 +#include <QPainter>
 +#include <QPalette>
 +#include <QPointer>
@@ -620,15 +641,8 @@
 +            return QObject::eventFilter(watched, event);
 +        }
 +        QPainter p(m_button);
-+        const QRect r = m_button->rect().adjusted(1, 1, -1, -1);
-+        p.setOpacity(m_button->isEnabled() ? 1.0 : 0.4);
-+        m_button->icon().paint(&p, r);
-+        if (m_button->isEnabled() && (m_button->underMouse() || m_button->isDown())) {
-+            p.setRenderHint(QPainter::Antialiasing);
-+            p.setPen(Qt::NoPen);
-+            p.setBrush(m_button->isDown() ? QColor(0, 20, 60, 70) : QColor(255, 255, 255, 60));
-+            p.drawEllipse(r.adjusted(1, 1, -1, -1));
-+        }
++        const char *state = !m_button->isEnabled() ? "-disabled" : m_button->isDown() ? "-pressed" : m_button->underMouse() ? "-hover" : "";
++        QIcon::fromTheme(m_button->objectName() + QLatin1String(state)).paint(&p, m_button->rect());
 +        return true;
 +    }
 +
@@ -703,7 +717,8 @@
 +                button->setToolButtonStyle(Qt::ToolButtonIconOnly);
 +                button->setStyleSheet(QStringLiteral("QToolButton { border: 0; background: transparent; padding: 0; margin: 0 1px; }"));
 +                button->installEventFilter(new KoroRound(button)); // Qt gives every button of a toolbar the same picture size
-+                button->setFixedSize(29, 29);
++                button->setObjectName(action == back ? QStringLiteral("koroseven-back") : QStringLiteral("koroseven-forward"));
++                button->setFixedSize(30, 30);
 +            }
 +        }
 +        if (!seven()) return;
@@ -726,7 +741,13 @@
 +                for (QAction *action : commands->actions()) {
 +                    auto *button = action->objectName() == QLatin1String(name) ? qobject_cast<QToolButton *>(commands->widgetForAction(action)) : nullptr;
 +                    if (!button) continue;
-+                    action->setIcon(QIcon::fromTheme(QLatin1String(icon)));
++                    // Dolphin gives the button another symbol for every kind of view
++                    const QString symbol = QLatin1String(icon);
++                    const auto keep = [action, symbol] {
++                        if (action->icon().name() != symbol) action->setIcon(QIcon::fromTheme(symbol));
++                    };
++                    keep();
++                    QObject::connect(action, &QAction::changed, button, keep);
 +                    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
 +                    button->setIconSize(QSize(18, 18));
 +                }
@@ -739,6 +760,7 @@
 +                if (action->text().startsWith(i18nc("@action:intoolbar", "Organize")) && commands->widgetForAction(action)) commands->widgetForAction(action)->setObjectName(QStringLiteral("koroOrganize"));
 +            }
 +            commands->setMovable(false);
++            commands->setFixedHeight(31); // as thin as Explorer's
 +            // Two rows, also when an arrangement from another skin is remembered. It is restored again when the window shows
 +            auto rows = [window, commands] {
 +                if (window->toolBarArea(commands) != Qt::TopToolBarArea) window->addToolBar(Qt::TopToolBarArea, commands);
@@ -747,12 +769,18 @@
 +            rows();
 +            QTimer::singleShot(0, commands, rows);
 +            commands->setStyleSheet(QStringLiteral(
-+                "QToolBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbfdfe, stop:0.5 #ebf2fa, stop:0.51 #dfe9f5, stop:1 #dce7f5); border: 0; border-top: 1px solid #f7fafd; border-bottom: 1px solid #a5b7cc; padding: 2px 8px; spacing: 2px; }"
-+                "QToolButton { color: #1e395b; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 3px 9px; }"
++                "QToolBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbfdfe, stop:0.5 #ebf2fa, stop:0.51 #dfe9f5, stop:1 #dce7f5); border: 0; border-top: 1px solid #f7fafd; border-bottom: 1px solid #a5b7cc; padding: 0 8px; spacing: 2px; }"
++                "QToolButton { color: #1e395b; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 1px 10px; }"
 +                "QToolButton:hover { border-color: #b0c6de; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f8fbfe, stop:0.5 #e3edf8, stop:0.51 #d3e2f2, stop:1 #e2edf9); }"
 +                "QToolButton:pressed, QToolButton:checked { border-color: #8aa8c8; background: #cfdff0; }"
 +                "QToolButton#koroOrganize::menu-indicator { image: none; }"
 +                "QToolButton::menu-indicator { subcontrol-position: right center; right: 2px; }"));
++            // The style's own margins would cut the texts in a bar this thin
++            const auto margins = [commands] {
++                commands->layout()->setContentsMargins(1, 1, 1, 1);
++            };
++            margins();
++            QTimer::singleShot(0, commands, margins);
 +        }
 +    }
 +
