@@ -2,7 +2,7 @@
 Type=Application
 Name=Control Panel
 Comment=Adjust your computer's settings
-Exec=env QT_QUICK_CONTROLS_STYLE=org.kde.desktop qml6 --apptype widget @DIR@/main.qml
+Exec=sh @DIR@/run.sh
 Icon=preferences-system
 Categories=Settings;System;
 Keywords=settings;preferences;control;panel;

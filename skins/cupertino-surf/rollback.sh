@@ -14,6 +14,7 @@ if [ -f "$STATE/complete" ]; then
   [ -z "$old" ] || gsettings set org.gnome.desktop.interface gtk-theme "$old" 2>/dev/null || true
   cur=$(cat "$STATE/cursor" 2>/dev/null || true); [ -z "$cur" ] || plasma-apply-cursortheme "$cur" >/dev/null 2>&1 || true
   # Plasma writes its layout when it exits, so stop it before restoring the files
+  save_pins
   stop_shell
   # Free Spotlight's Command-Space
   spot=$(sed -nE '/^\[Containments\]\[[0-9]+\]\[Applets\]\[([0-9]+)\]$/{s//\1/;h}; /^plugin=org\.cupertinosurf\.spotlight$/{x;p}' "$CFG/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null || true)

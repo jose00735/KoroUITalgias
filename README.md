@@ -40,6 +40,9 @@ The 4K wallpapers are [Project_7](https://github.com/maxik34/Project_7) by maxik
 - **The window:** play or step through the parts (Space, Left, Right), choose Light or Dark, press **Apply**. Panels disappear for a few seconds.
 - Parts marked "needs your password" (login screen, lock screen, apps that are compiled with small patches) are a second step, in a terminal that shows what it does.
 - **The command:** `koroui list`, `koroui apply cupertino-surf dark`, `koroui apply original`, `koroui system`, `koroui speaker add`. `koroui help` lists them all.
+- **Pinning programs:** in the Windows 7 skin, right-click a program in the Start menu, or its button on the taskbar. In Cupertino Surf, right-click it in Launchpad or in the Dock, or drop it on the Dock. Each skin remembers its own pins when you switch.
+- **Files:** Dolphin looks like Explorer or Finder once it is compiled with the small patch (`koroui system`). In Finder, Ctrl+L shows the path.
+- **Control Panel** (Windows 7): KDE's settings pages open inside one window, with Back and Forward.
 - **Speaker Control:** scroll on the icon to turn the speaker, middle-click to mute it. Pair the speaker in the Bluetooth settings first. It is only used while it is connected to this computer, so it is never taken away from a phone or TV. It cannot be turned on over Bluetooth, only off.
 
 ## What is where

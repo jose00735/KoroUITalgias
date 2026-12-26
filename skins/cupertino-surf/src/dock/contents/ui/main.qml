@@ -45,6 +45,15 @@ PlasmoidItem {
     // Keeps an automatically hidden panel in place while the overlay is in use
     Plasmoid.status: overlay.visible || pad.visible || fan.visible ? PlasmaCore.Types.RequiresAttentionStatus : PlasmaCore.Types.ActiveStatus
 
+    function kept(app) { return tasksModel.launcherPosition(app) !== -1; }
+    function keep(app, on, place) {
+        if (!on) { tasksModel.requestRemoveLauncher(app); return; }
+        if (!kept(app)) tasksModel.requestAddLauncher(app);
+        for (let i = 0; place >= 0 && i < tasksModel.count; ++i) {
+            const at = tasksModel.makeModelIndex(i);
+            if (tasksModel.data(at, roles.IsLauncher) && tasksModel.data(at, roles.LauncherUrlWithoutIcon).toString() === tasksModel.launcherList[tasksModel.launcherPosition(app)]) { tasksModel.move(i, Math.min(place, tasksModel.count - 1)); tasksModel.syncLaunchers(); break; }
+        }
+    }
     function run(command) { shell.connectSource(command); }
     function quote(url) { return "'" + String(url).replace(/'/g, "%27") + "'"; }
     P5Support.DataSource {
@@ -176,6 +185,12 @@ PlasmoidItem {
             onDropped: drop => {
                 const slot = rest.slotAt(drop.x);
                 if (!drop.hasUrls) return;
+                // A program dropped between the icons stays in the Dock
+                if (slot !== rest.trashSlot && drop.urls.every(u => /\.desktop$/.test(String(u)))) {
+                    for (const u of drop.urls) root.keep(u, true, slot - 1);
+                    drop.accept(Qt.CopyAction);
+                    return;
+                }
                 if (slot === rest.trashSlot) {
                     root.run("kioclient move " + drop.urls.map(root.quote).join(" ") + " trash:/");
                     drop.accept(Qt.MoveAction);

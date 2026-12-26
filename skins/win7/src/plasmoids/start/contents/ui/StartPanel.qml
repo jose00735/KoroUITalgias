@@ -210,7 +210,7 @@ FocusScope {
             }
         }
         Kirigami.Icon { anchors { fill: parent; margins: 2 } source: panel.picture || "folder"; opacity: panel.picture === "" ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 } } }
-        MouseArea { anchors.fill: parent; onClicked: panel.plasmoid.run("systemsettings kcm_users") }
+        MouseArea { anchors.fill: parent; onClicked: panel.plasmoid.settings("kcm_users") }
     }
     Column {
         anchors { left: white.right; leftMargin: 6; right: parent.right; top: person.bottom; topMargin: 6 }
@@ -222,9 +222,9 @@ FocusScope {
         Place { text: "Games"; icon: "folder-games"; command: "dolphin applications:/Games" }
         Place { text: "Computer"; icon: "computer"; command: "dolphin remote:/ --select / || dolphin /" }
         Groove {}
-        Place { text: "Control Panel"; icon: "preferences-system"; command: "gtk-launch org.koroui.seven.controlpanel || systemsettings" }
-        Place { text: "Devices and Printers"; icon: "preferences-devices-printer"; command: "systemsettings kcm_printer_manager" }
-        Place { text: "Default Programs"; icon: "preferences-desktop-default-applications"; command: "systemsettings kcm_componentchooser" }
+        Place { text: "Control Panel"; icon: "preferences-system"; settings: true }
+        Place { text: "Devices and Printers"; icon: "preferences-devices-printer"; settings: true; command: "kcm_printer_manager" }
+        Place { text: "Default Programs"; icon: "preferences-desktop-default-applications"; settings: true; command: "kcm_componentchooser" }
         Place { text: "Help and Support"; icon: "help-browser"; command: "xdg-open https://userbase.kde.org/" }
     }
 
@@ -252,6 +252,11 @@ FocusScope {
         property string app
         readonly property var model: panel.plasmoid.apps.favoritesModel
         placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
+        PlasmaExtras.MenuItem {
+            readonly property bool there: pinning.app !== "" && panel.plasmoid.open && panel.plasmoid.isPinned(pinning.app)
+            text: there ? "Unpin this program from taskbar" : "Pin to Taskbar"
+            onClicked: panel.plasmoid.pin(pinning.app, !there)
+        }
         PlasmaExtras.MenuItem {
             text: pinning.app !== "" && pinning.model.isFavorite(pinning.app) ? "Unpin from Start Menu" : "Pin to Start Menu"
             onClicked: pinning.model.isFavorite(pinning.app) ? pinning.model.removeFavorite(pinning.app) : pinning.model.addFavorite(pinning.app)
@@ -321,6 +326,7 @@ FocusScope {
         property string text
         property string icon
         property string command
+        property bool settings: false
         width: parent.width; height: 32
         Rectangle { anchors { fill: parent; margins: 1 } radius: 3; visible: here.containsMouse; border { width: 1; color: "#a0ffffff" }
             gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#38ffffff" } GradientStop { position: .5; color: "#70ffffff" } GradientStop { position: 1; color: "#30ffffff" } } }
@@ -331,7 +337,7 @@ FocusScope {
             anchors.fill: parent
             hoverEnabled: true
             onContainsMouseChanged: if (containsMouse) panel.picture = place.icon; else if (panel.picture === place.icon) panel.picture = ""
-            onClicked: panel.plasmoid.run(place.command)
+            onClicked: place.settings ? panel.plasmoid.settings(place.command) : panel.plasmoid.run(place.command)
         }
         Accessible.role: Accessible.Button
         Accessible.name: text

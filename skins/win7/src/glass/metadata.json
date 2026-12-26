@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [{"Name": "KoroUITalgias"}],
+        "Category": "Appearance",
+        "Description": "Keeps the glass of window frames from blinking",
+        "EnabledByDefault": false,
+        "Id": "koroseven_glass",
+        "License": "GPL",
+        "Name": "Steady glass"
+    },
+    "X-KDE-Ordering": 95,
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

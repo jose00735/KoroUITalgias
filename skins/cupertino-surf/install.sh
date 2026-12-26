@@ -85,7 +85,7 @@ if [ -n "$wall" ]; then mkdir -p "$DATA/wallpapers/$ID"; cp "$wall" "$DATA/wallp
 fi
 [ -e "$wall" ] && plasma-apply-wallpaperimage "$wall" >/dev/null || true
 fi
-apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; [ -n "$reset" ] || { apply_clock; apply_panels; }; apply_desktop
+apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; [ -n "$reset" ] || { apply_clock; apply_panels; }; apply_desktop; [ -z "$reset" ] || load_pins
 echo "Theme applied. Log out and back in so every app picks it up."
 
 # 4. Login screen

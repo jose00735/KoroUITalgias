@@ -1,0 +1,59 @@
+{
+  "elsewhere": {"network": 1, "hardware": 2, "removable-storage": 2, "input-devices": 2, "pointing-devices": 2, "keyboard": 2, "applications": 3, "session": 4, "appearance": 5, "themes": 5, "font": 5, "display": 5, "workspace": 5, "windowmanagement": 5, "regionalsettings": 6},
+  "hidden": ["kcm_landingpage"],
+  "categories": [
+    {"name": "System and Security", "icon": "preferences-security",
+     "links": [["Review your computer's status", "kcm_about-distro"], ["Install updates", "!plasma-discover --mode update"], ["Change power-saving settings", "kcm_powerdevilprofilesconfig"], ["Watch the computer's performance", "!plasma-systemmonitor"]],
+     "items": [
+       {"name": "System", "icon": "computer", "go": "kcm_about-distro", "tasks": [["View amount of RAM and processor speed", "kcm_about-distro"], ["See the name of this computer", "kcm_about-distro"]]},
+       {"name": "Firewall", "icon": "preferences-security-firewall", "go": "kcm_firewall", "tasks": [["Check firewall status", "kcm_firewall"], ["Allow a program through the firewall", "kcm_firewall"]]},
+       {"name": "Updates", "icon": "system-software-update", "go": "!plasma-discover --mode update", "tasks": [["Check for updates", "!plasma-discover --mode update"], ["Change how updates are installed", "kcm_updates"]]},
+       {"name": "Power Options", "icon": "preferences-system-power-management", "go": "kcm_powerdevilprofilesconfig", "tasks": [["Change what the power buttons do", "kcm_powerdevilprofilesconfig"], ["Change when the computer sleeps", "kcm_powerdevilprofilesconfig"]]},
+       {"name": "Performance", "icon": "utilities-system-monitor", "go": "!plasma-systemmonitor", "tasks": [["View running programs", "!plasma-systemmonitor"]]}]},
+    {"name": "Network and Internet", "icon": "preferences-system-network",
+     "links": [["View network status and tasks", "kcm_networkmanagement"], ["Bluetooth devices", "kcm_bluetooth"], ["Change proxy settings", "kcm_proxy"]],
+     "items": [
+       {"name": "Network and Sharing Center", "icon": "preferences-system-network", "go": "kcm_networkmanagement", "tasks": [["View network status and tasks", "kcm_networkmanagement"], ["Connect to a network", "kcm_networkmanagement"]]},
+       {"name": "Internet Options", "icon": "internet-web-browser", "go": "kcm_proxy", "tasks": [["Change proxy settings", "kcm_proxy"], ["Choose web searches", "kcm_webshortcuts"]]}]},
+    {"name": "Hardware and Sound", "icon": "printer",
+     "links": [["View devices and printers", "kcm_printer_manager"], ["Adjust the volume", "kcm_pulseaudio"], ["Mouse", "kcm_mouse"], ["Keyboard", "kcm_keyboard"]],
+     "items": [
+       {"name": "Devices and Printers", "icon": "printer", "go": "kcm_printer_manager", "tasks": [["Add a printer", "kcm_printer_manager"], ["Add a Bluetooth device", "kcm_bluetooth"]]},
+       {"name": "AutoPlay", "icon": "media-optical", "go": "kcm_solid_actions", "tasks": [["Change what happens with new disks", "kcm_solid_actions"], ["Open disks automatically", "kcm_device_automounter"]]},
+       {"name": "Sound", "icon": "audio-volume-high", "go": "kcm_pulseaudio", "tasks": [["Adjust system volume", "kcm_pulseaudio"], ["Change system sounds", "kcm_soundtheme"]]},
+       {"name": "Mouse", "icon": "input-mouse", "go": "kcm_mouse", "tasks": [["Change the pointer speed", "kcm_mouse"], ["Change the pointers", "kcm_cursortheme"]]},
+       {"name": "Keyboard", "icon": "input-keyboard", "go": "kcm_keyboard", "tasks": [["Change the keyboard layout", "kcm_keyboard"], ["Shortcuts", "kcm_keys"]]},
+       {"name": "Bluetooth Devices", "icon": "preferences-system-bluetooth", "go": "kcm_bluetooth", "tasks": [["Add a device", "kcm_bluetooth"]]}]},
+    {"name": "Programs", "icon": "plasmadiscover",
+     "links": [["Uninstall a program", "!plasma-discover --mode installed"], ["Set your default programs", "kcm_componentchooser"], ["Choose which programs start with the computer", "kcm_autostart"]],
+     "items": [
+       {"name": "Programs and Features", "icon": "plasmadiscover", "go": "!plasma-discover --mode installed", "tasks": [["Uninstall a program", "!plasma-discover --mode installed"], ["Get new programs", "!plasma-discover"]]},
+       {"name": "Default Programs", "icon": "preferences-desktop-default-applications", "go": "kcm_componentchooser", "tasks": [["Set your default programs", "kcm_componentchooser"], ["Make a file type always open in a program", "kcm_filetypes"]]},
+       {"name": "Startup Programs", "icon": "system-run", "go": "kcm_autostart", "tasks": [["Choose which programs start with the computer", "kcm_autostart"]]}]},
+    {"name": "User Accounts", "icon": "system-users",
+     "links": [["Change your picture or password", "kcm_users"], ["Lock screen settings", "kcm_screenlocker"]],
+     "items": [
+       {"name": "User Accounts", "icon": "system-users", "go": "kcm_users", "tasks": [["Change your account picture", "kcm_users"], ["Change your password", "kcm_users"], ["Add or remove user accounts", "kcm_users"]]},
+       {"name": "Lock Screen", "icon": "system-lock-screen", "go": "kcm_screenlocker", "tasks": [["Change when the screen locks", "kcm_screenlocker"]]},
+       {"name": "Log On", "icon": "preferences-system-login", "go": "kcm_plasmalogin", "tasks": [["Choose who logs on automatically", "kcm_plasmalogin"], ["What opens after logging on", "kcm_smserver"]]}]},
+    {"name": "Appearance and Personalization", "icon": "preferences-desktop-theme",
+     "links": [["Change the skin", "!koroui"], ["Change desktop background", "kcm_wallpaper"], ["Adjust screen resolution", "kcm_kscreen"]],
+     "items": [
+       {"name": "Personalization", "icon": "preferences-desktop-theme", "go": "kcm_wallpaper", "tasks": [["Change the skin", "!koroui"], ["Change desktop background", "kcm_wallpaper"], ["Change window glass colors", "kcm_colors"], ["Change sound effects", "kcm_soundtheme"], ["Change screen saver", "kcm_screenlocker"]]},
+       {"name": "Display", "icon": "preferences-desktop-display", "go": "kcm_kscreen", "tasks": [["Make text and other items larger or smaller", "kcm_kscreen"], ["Adjust screen resolution", "kcm_kscreen"], ["Connect to an external display", "kcm_kscreen"]]},
+       {"name": "Window Effects", "icon": "preferences-desktop-effects", "go": "kcm_kwin_effects", "tasks": [["Turn transparent glass on or off", "kcm_kwin_effects"], ["Change animation speed", "kcm_animations"]]},
+       {"name": "Folder Options", "icon": "folder", "go": "kcm_workspace", "tasks": [["Specify single- or double-click to open", "kcm_workspace"]]},
+       {"name": "Fonts", "icon": "preferences-desktop-font", "go": "kcm_fontinst", "tasks": [["Preview, delete, or show and hide fonts", "kcm_fontinst"], ["Change Font Settings", "kcm_fonts"], ["Adjust ClearType text", "kcm_fonts"]]},
+       {"name": "Notification Area", "icon": "preferences-desktop-notification", "go": "kcm_notifications", "tasks": [["Choose which programs may show messages", "kcm_notifications"]]}]},
+    {"name": "Clock, Language, and Region", "icon": "preferences-desktop-locale",
+     "links": [["Set the time and date", "kcm_clock"], ["Change the display language", "kcm_regionandlang"], ["Change keyboards", "kcm_keyboard"]],
+     "items": [
+       {"name": "Date and Time", "icon": "preferences-system-time", "go": "kcm_clock", "tasks": [["Set the time and date", "kcm_clock"], ["Change the time zone", "kcm_clock"]]},
+       {"name": "Region and Language", "icon": "preferences-desktop-locale", "go": "kcm_regionandlang", "tasks": [["Change the display language", "kcm_regionandlang"], ["Change the date, time, or number format", "kcm_regionandlang"], ["Change keyboards", "kcm_keyboard"]]}]},
+    {"name": "Ease of Access", "icon": "preferences-desktop-accessibility",
+     "links": [["Optimize the display and sounds", "kcm_access"], ["On-screen keyboard", "kcm_virtualkeyboard"]],
+     "items": [
+       {"name": "Ease of Access Center", "icon": "preferences-desktop-accessibility", "go": "kcm_access", "tasks": [["Accommodate low vision", "kcm_access"], ["Turn on easy access keys", "kcm_access"], ["Replace sounds with visual cues", "kcm_access"]]},
+       {"name": "On-Screen Keyboard", "icon": "input-keyboard-virtual", "go": "kcm_virtualkeyboard", "tasks": [["Choose an on-screen keyboard", "kcm_virtualkeyboard"]]}]}
+  ]
+}

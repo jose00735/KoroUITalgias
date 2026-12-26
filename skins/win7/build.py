@@ -101,12 +101,14 @@ def aurorae():
         # The glass itself is an outline as thick as the frame
         body = lambda p: ("ring", p, q, (R,) * 4, (SIDE, TITLE, SIDE, SIDE))
         top, low = mix(tint, "#ffffff", .60), mix(tint, "#ffffff", .32)
-        layers = [glow(sh, PAD * .74, (2, 6, 2, 0), q, R),
+        layers = [glow(sh, 12,      # whole pixels, or the tiles leave a hairline across the title
+                        (2, 6, 2, 0), q, R),
                   body([(PAD, "%s/%.2f" % (top, a)), (PAD + TITLE * 1.4, "%s/%.2f" % (low, a)), (h - PAD, "%s/%.2f" % (mix(tint, "#ffffff", .42), a))]),
                   body(across((PAD, "#ffffff/%.2f" % (white * .62)), (PAD + 14, "#ffffff/%.2f" % (white * .42)), (cl, "#ffffff/0"))),
                   body([(PAD, "#ffffff/%.2f" % (white * .55)), (PAD + 11, "#ffffff/%.2f" % (white * .22)), (PAD + 15, "#ffffff/0.04"), (PAD + TITLE, "#ffffff/0")]),
                   ring("#ffffff/%.2f" % white, PAD + 1, R - 1), ring(dark, PAD, R),
-                  ring("#ffffff/0.55", tuple(v - 2 for v in hole), 1.5), ring("#14283f/0.66" if not state else "#14283f/0.40", tuple(v - 1 for v in hole), .5)]
+                  # No line under the title: the glass runs on into the address row of Explorer and the Control Panel
+                  ring("#ffffff/0.55", tuple(v - 2 for v in hole), (0, 0, 1.5, 1.5), (1, 0, 1, 1)), ring("#14283f/0.66" if not state else "#14283f/0.40", tuple(v - 1 for v in hole), (0, 0, .5, .5), (1, 0, 1, 1))]
         s.nine("decoration" + state, w, h, (cl, ct, cl, cb), layers, mid="-center")
         s.one("decoration-maximized%s-center" % state, 16, 24, [fill([(0, "%s/%.2f" % (top, a + .12)), (24, "%s/%.2f" % (low, a + .12))]), fill([(0, "#ffffff/0.28"), (11, "#ffffff/0.10"), (13, "#ffffff/0")]), fill("#14283f/0.6", (0, 23, 0, 0))])
     s.nine("mask", 48, 48, 12, [fill("#000000", 0, R)], mid="-center")
@@ -232,12 +234,12 @@ def plasma():
     s.save(w + "tooltip.svg")
     # The taskbar
     s = Svg()
-    high, deep = mix(tint, "#6f8fb4", .62), mix(tint, "#142c4c", .72)
+    even = mix(tint, "#3c2a3c", .68)     # measured on real taskbars: about 40 % of a dark, slightly warm grey
     for p, flip in (("", 0), ("north", 1)):
         y = (lambda v: 40 - v) if flip else (lambda v: v)
         order = lambda *v: sorted(((y(a), c) for a, c in v), key=lambda q: q[0])
         line = lambda n, c: fill(c, (0, 40 - n - 1, 0, n) if flip else (0, n, 0, 40 - n - 1))
-        s.nine(p, 24, 40, (3, 3, 3, 3), [fill(order((0, high + "/0.66"), (40, deep + "/0.70"))), fill(order((2, "#ffffff/0.20"), (19, "#ffffff/0.03"), (40, "#ffffff/0"))), line(0, "#0c1a2e/0.85"), line(1, "#ffffff/0.45")], mid="center" if not p else "-center")
+        s.nine(p, 24, 40, (3, 3, 3, 3), [fill(even + "/0.41"), fill(order((1, "#ffffff/0.10"), (8, "#ffffff/0.02"), (40, "#ffffff/0"))), line(0, "#0c1a2e/0.72"), line(1, "#ffffff/0.38")], mid="center" if not p else "-center")
     s.nine("mask", 24, 24, 4, [fill("#000000")], mid="-center")
     s.margins("", 0, 2, 0, 0)
     s.margins("north-", 0, 0, 0, 2)
@@ -246,9 +248,9 @@ def plasma():
     s = Svg()
     for p, st in (("normal", "rest"), ("hover", "hover"), ("focus", "front"), ("attention", "alert"), ("minimized", "rest"), ("launcher-hover", "hover")):
         s.nine(p, 60, 40, 4, task(st), mid="-center")
-        s.margins(p + "-", 5, 2, 5, 2)
+        s.margins(p + "-", 3, 2, 3, 2)
     s.nine("progress", 60, 40, 4, [fill([(1, "#a2efaf/0.7"), (18, "#5fdc7c/0.7"), (18, "#00d328/0.62"), (39, "#1ce233/0.7")], 1, 2)], mid="-center")
-    s.margins("progress-", 5, 2, 5, 2)
+    s.margins("progress-", 3, 2, 3, 2)
     s.hint("hint-stretch-borders", 4, 4)
     s.save(w + "tasks.svg")
     s = Svg()

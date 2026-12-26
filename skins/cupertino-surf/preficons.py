@@ -153,4 +153,11 @@ def glyphs(out):
     t=[]
     for i in range(32):
         a=math.pi*2*(i-.5)/32; r=7.300 if i//2%2 else 5.400; t.append("%.2f %.2f"%(8+r*math.cos(a),8+r*math.sin(a)))
+    # Finder's toolbar
+    sq=lambda *b:"".join('<rect x="%g" y="%g" width="%g" height="%g" fill="#3a3a3a"/>'%q for q in b)
+    save("cupertino-back",'<path fill="#3a3a3a" d="M12 3V13L3.500 8Z"/>'); save("cupertino-forward",'<path fill="#3a3a3a" d="M4 3V13L12.500 8Z"/>')
+    save("cupertino-view-icons",sq((2,3,5,4),(9,3,5,4),(2,9,5,4),(9,9,5,4)))
+    save("cupertino-view-list",sq(*((1.5,y,13,1.4) for y in (2.8,5.8,8.8,11.8))))
+    save("cupertino-view-columns",'<path fill-rule="evenodd" fill="#3a3a3a" d="M1.500 2.500H14.500V13.500H1.500ZM2.700 3.700V12.300H5.200V3.700ZM6.400 3.700V12.300H9.600V3.700ZM10.800 3.700V12.300H13.300V3.700Z"/>')
+    save("cupertino-view-compact",sq((1.5,3,3,3),(5.5,3.8,3,1.4),(9,3,3,3),(13,3.8,2,1.4),(1.5,10,3,3),(5.5,10.8,3,1.4),(9,10,3,3),(13,10.8,2,1.4)))
     save("cupertino-gear",'<path fill-rule="evenodd" fill="#3a3a3a" d="M%sZM8 5.600a2.400 2.400 0 1 0 .01 0z"/>'%"L".join(t))

@@ -174,6 +174,23 @@ def tray(d):
     out("drive-removable-media-tray device-notifier", '<path d="M8 2.500H14V7H15.500V15L13.500 19.500H8.500L6.500 15V7H8ZM9.500 4V7H12.500V4Z" fill-rule="evenodd"/>')
     out("input-keyboard-virtual-on input-keyboard-virtual-off input-keyboard-virtual input-keyboard-tray", '<path d="M2.500 6H19.500V16H2.500ZM4 7.500V9.200H5.700V7.500ZM7 7.500V9.200H8.700V7.500ZM10 7.500V9.200H11.700V7.500ZM13 7.500V9.200H14.700V7.500ZM16 7.500V9.200H17.700V7.500ZM4 10.500V12.200H5.700V10.500ZM7 10.500V12.200H14.700V10.500ZM16 10.500V12.200H17.700V10.500ZM6 13.200V14.700H16V13.200Z" fill-rule="evenodd"/>')
 
+    # Back and Forward of Explorer: a round blue glass button, clear glass while there is nowhere to go
+    for name, arrow in (("back", "M12.300 5.800L7 11.500L12.300 17.200L14.600 15L12.900 13.100H17.500V9.900H12.900L14.600 8Z"), ("forward", "M11.700 5.800L17 11.500L11.700 17.200L9.400 15L11.100 13.100H6.500V9.900H11.100L9.400 8Z")):
+        grad = lambda i, *st: '<linearGradient id="%s" x1="0" y1="0" x2="0" y2="1">%s</linearGradient>' % (i, "".join('<stop offset="%g" stop-color="%s" stop-opacity="%g"/>' % x for x in st))
+        with open("%s/koroseven-%s.svg" % (d, name), "w") as f:
+            f.write('<svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 23 23"><defs>%s%s</defs>'
+                    '<circle cx="11.500" cy="11.500" r="11" fill="#ffffff" fill-opacity="0.55"/><circle cx="11.500" cy="11.500" r="10.300" fill="url(#a)" stroke="#123a7c" stroke-width="0.900"/>'
+                    '<path d="M2 11.500A9.500 9.500 0 0 1 21 11.500C15 13 8 13 2 11.500Z" fill="url(#b)"/><path d="%s" fill="#ffffff" stroke="#17417f" stroke-width="0.700" stroke-linejoin="round"/></svg>'
+                    % (grad("a", (0, "#6fa6e2", 1), (.48, "#2f6cc4", 1), (.52, "#0f49a6", 1), (1, "#4fc3f7", 1)), grad("b", (0, "#ffffff", .75), (1, "#ffffff", .12)), arrow))
+
+    # Right end of Explorer's command bar: size of the pictures, preview pane, help
+    small = lambda name, body: open("%s/koroseven-%s.svg" % (d, name), "w").write('<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">%s</svg>' % body)
+    tile = lambda x, y, c: '<rect x="%g" y="%g" width="5.500" height="5.500" rx="0.800" fill="%s" stroke="#3f5f86" stroke-width="0.800"/><path d="M%g %gH%g" stroke="#7f93ab" stroke-width="1.100"/>' % (x, y, c, x + 7.5, y + 2.75, x + 13.5)
+    small("favorites", '<path d="M9 1.200L11.400 6.400L17 7.100L12.900 11L14 16.600L9 13.800L4 16.600L5.100 11L1 7.100L6.600 6.400Z" fill="#ffc83a" stroke="#c27a08" stroke-width="0.900" stroke-linejoin="round"/><path d="M9 3L10.700 7.200L15 7.800L9 10Z" fill="#ffffff" fill-opacity="0.450"/>')
+    small("views", tile(2, 2.5, "#7db4ea") + tile(2, 10, "#f3c564"))
+    small("pane", '<rect x="1.500" y="2.500" width="15" height="13" rx="1" fill="#ffffff" stroke="#3f5f86"/><path d="M2 3H16V5.500H2Z" fill="#8fb4de"/><path d="M10.500 5.500H16V15H10.500Z" fill="#a9cdf2"/><path d="M10.500 5.500V15" stroke="#3f5f86" stroke-width="0.800"/>')
+    small("help", '<circle cx="9" cy="9" r="7.600" fill="#2a72cf" stroke="#174a92" stroke-width="0.800"/><path d="M2.400 8.500A6.700 6.700 0 0 1 15.600 8.500C11.500 9.800 6.500 9.800 2.400 8.500Z" fill="#ffffff" fill-opacity="0.420"/><path d="M6.700 7C6.700 4 11.400 4 11.400 7C11.400 8.800 9.100 8.800 9.100 10.700" stroke="#ffffff" stroke-width="1.700" stroke-linecap="round" fill="none"/><circle cx="9.100" cy="13.100" r="1.100" fill="#ffffff"/>')
+
 
 # ---- Pointers
 F = "ed2"
@@ -362,7 +379,7 @@ def package():
     # Glass for the Start menu and the window switcher: the flyout's frame without the white inside
     tint, W = b.glass(), "#ffffff"
     s = Svg()
-    s.nine("", 64, 64, 12, [fill([(0, b.mix(tint, "#ffffff", .30) + "/0.60"), (64, b.mix(tint, "#16345c", .55) + "/0.72")], 0, 6), fill([(0, "#ffffff/0.34"), (12, "#ffffff/0.10"), (13, "#ffffff/0")], 0, 6), ring("#ffffff/0.55", 1, 5), ring("#0a182c/0.80", 0, 6)], mid="center")
+    s.nine("", 64, 64, 12, [fill([(0, b.mix(tint, "#26282c", .88) + "/0.74"), (40, b.mix(tint, "#2c3238", .80) + "/0.62"), (64, b.mix(tint, "#46525e", .66) + "/0.50")], 0, 6), fill([(0, "#ffffff/0.22"), (3, "#ffffff/0.06"), (4, "#ffffff/0")], 0, 6), ring("#ffffff/0.55", 1, 5), ring("#0a182c/0.80", 0, 6)], mid="center")
     s.nine("mask", 48, 48, 12, [fill("#000000", 0, 6)], mid="-center")
     s.margins("", 8, 8, 8, 8)
     from vector import glow
@@ -398,7 +415,18 @@ def package():
     os.unlink(face)
     os.makedirs(OUT + "/extras/dbus-1/services", exist_ok=True)
     shutil.copy(b.ROOT + "/../cupertino-surf/src/shell/org.kde.LogoutPrompt.service", OUT + "/extras/dbus-1/services/")
-    tree(src + "/controlpanel", "apps/controlpanel")
+    # Keeps the glass of window frames steady, see its main.js
+    tree(src + "/glass", "kwin/effects/koroseven_glass")
+    # The Control Panel: its window is compiled; without a compiler or on another computer the package brings it
+    t = tree(src + "/controlpanel", "apps/controlpanel")
+    tree(src + "/kxmlgui5", "apps/kxmlgui5")
+    b.wr("apps/controlpanel/glass", tint + "\n")
+    for f in ("main.cpp", "build.sh"):
+        os.unlink(t + f)
+    done = "/usr/lib/korouitalgias/koroui-control-panel"
+    if not os.path.exists(done) or os.access(b.ROOT, os.W_OK) and not b.ROOT.startswith(os.path.expanduser("~/.local")):
+        if shutil.which("g++") and subprocess.run([src + "/controlpanel/build.sh", t + "koroui-control-panel"]).returncode:
+            print("The Control Panel could not be compiled; KDE's System Settings opens instead.")
     # The wallpaper: the 4K version if it is there
     # The window buttons of the video player: round, dark glass
     os.makedirs(OUT + "/aurorae/themes/%s/player" % b.ID, exist_ok=True)

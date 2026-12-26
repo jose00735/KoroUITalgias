@@ -1,7 +1,7 @@
 --- a/src/cupertinoglass.h
 +++ b/src/cupertinoglass.h
-@@ -0,0 +1,121 @@
-+// Cupertino Surf: makes one part of a window (the child named "cupertinoSide") see-through, with KWin's blur behind it.
+@@ -0,0 +1,135 @@
++// KoroUITalgias: makes one part of a window (the child named "cupertinoSide"; in the Windows 7 skin the first toolbar) see-through, with KWin's blur behind it.
 +// The rest of the window keeps its normal background.
 +#ifndef CUPERTINO_GLASS_H
 +#define CUPERTINO_GLASS_H
@@ -24,7 +24,11 @@
 +public:
 +    static bool wanted()
 +    {
-+        return QIcon::themeName() == QLatin1String("CupertinoSurf") && KWindowSystem::isPlatformWayland();
++        return (QIcon::themeName() == QLatin1String("CupertinoSurf") || seven()) && KWindowSystem::isPlatformWayland();
++    }
++    static bool seven()
++    {
++        return QIcon::themeName() == QLatin1String("KoroSeven");
 +    }
 +
 +    // Create it before the window is shown for the first time
@@ -78,6 +82,15 @@
 +                QPainter painter(m_window);
 +                painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().subtracted(side()));
 +                painter.fillRect(m_window->rect(), m_window->palette().color(QPalette::Window));
++                if (m_seven) {
++                    // The same glass as the window frame around it
++                    const bool blurs = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
++                    QColor glass(0xb5, 0xd9, 0xfd);
++                    glass.setAlphaF(!blurs ? 1.0 : m_window->isActiveWindow() ? 0.64 : 0.52);
++                    painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().intersected(side()));
++                    painter.setCompositionMode(QPainter::CompositionMode_Source);
++                    painter.fillRect(side(), glass);
++                }
 +            }
 +            break;
 +        case QEvent::Resize:
@@ -101,7 +114,7 @@
 +    void place()
 +    {
 +        if (!m_side) {
-+            m_side = m_window->findChild<QWidget *>(QStringLiteral("cupertinoSide"));
++            m_side = m_window->findChild<QWidget *>(m_seven ? QStringLiteral("mainToolBar") : QStringLiteral("cupertinoSide"));
 +            // Its parents move it, when a panel is resized for example
 +            for (QWidget *w = m_side; w && w != m_window; w = w->parentWidget()) {
 +                w->installEventFilter(this);
@@ -119,21 +132,23 @@
 +    QTimer m_later;
 +    QTimer m_check;
 +    bool m_blurs = false;
++    const bool m_seven = seven();
 +};
 +
 +#endif
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
-@@ -8,6 +8,8 @@
+@@ -8,6 +8,9 @@
  
  #include "dolphinmainwindow.h"
  
 +#include "cupertinoglass.h"
++#include "korobar.h"
 +
  #include "admin/workerintegration.h"
  #include "dolphin_generalsettings.h"
  #include "dolphinbookmarkhandler.h"
-@@ -139,6 +141,10 @@
+@@ -139,6 +142,10 @@
  {
      Q_INIT_RESOURCE(dolphin);
  
@@ -144,7 +159,34 @@
      new MainWindowAdaptor(this);
  
  #ifndef Q_OS_WIN
-@@ -937,8 +943,22 @@
+@@ -218,6 +225,12 @@
+     const bool usePhoneUi{KRuntimePlatform::runtimePlatform().contains(QLatin1String("phone"))};
+     setupGUI(Save | Create | ToolBar, usePhoneUi ? QStringLiteral("dolphinuiforphones.rc") : QString() /* load the default dolphinui.rc file */);
+     stateChanged(QStringLiteral("new_file"));
++    if (KoroBar::wanted()) {
++        auto bar = new KoroBar(this);
++        if (m_activeViewContainer) {
++            bar->follow(m_activeViewContainer->view());
++        }
++    }
+ 
+     QClipboard *clipboard = QApplication::clipboard();
+     connect(clipboard, &QClipboard::dataChanged, this, &DolphinMainWindow::updatePasteAction);
+@@ -249,11 +262,12 @@
+     hamburgerMenu->setShowMenuBarAction(showMenuBarAction);
+     connect(hamburgerMenu, &KHamburgerMenu::aboutToShowMenu, this, &DolphinMainWindow::updateHamburgerMenu);
+     hamburgerMenu->hideActionsOf(toolBar());
+-    if (GeneralSettings::version() < 201 && !toolBar()->actions().contains(hamburgerMenu)) {
++    if (GeneralSettings::version() < 201 && !KoroBar::seven() && !toolBar()->actions().contains(hamburgerMenu)) {
+         addHamburgerMenuToToolbar();
+     }
+ 
+     updateAllowedToolbarAreas();
++    KoroBar::dress(this, m_backAction, m_forwardAction);
+     updateNavigatorsBackground();
+ 
+     // enable middle-click on back/forward/up to open in a new tab
+@@ -937,8 +951,22 @@
      m_activeViewContainer->view()->paste();
  }
  
@@ -167,7 +209,7 @@
      m_activeViewContainer->setSearchBarVisible(true);
      m_activeViewContainer->setFocusToSearchBar();
  }
-@@ -947,6 +967,7 @@
+@@ -947,6 +975,7 @@
  {
      QAction *toggleSearchAction = actionCollection()->action(QStringLiteral("toggle_search"));
      toggleSearchAction->setChecked(m_activeViewContainer->isSearchBarVisible());
@@ -175,33 +217,86 @@
  }
  
  void DolphinMainWindow::updatePasteAction()
-@@ -1753,6 +1774,10 @@
+@@ -1718,6 +1747,9 @@
+     }
+ 
+     connectViewSignals(viewContainer);
++    if (auto bar = static_cast<KoroBar *>(findChild<QStatusBar *>(QStringLiteral("koroBar")))) {
++        bar->follow(viewContainer->view());
++    }
+ 
+     m_actionHandler->setCurrentView(viewContainer->view());
+ 
+@@ -1753,6 +1785,10 @@
  
  void DolphinMainWindow::updateWindowTitle()
  {
 +    // Cupertino Surf: no " — Application" after the window title
-+    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++    if (KoroBar::wanted()) {
 +        QGuiApplication::setApplicationDisplayName(QString());
 +    }
      const QString newTitle = m_activeViewContainer->captionWindowTitle();
      if (windowTitle() != newTitle) {
          setWindowTitle(newTitle);
-@@ -2365,6 +2390,28 @@
+@@ -2365,6 +2401,71 @@
      windowColorSchemeMenu->menu()->setTitle(i18n("&Window Color Scheme"));
      actionCollection()->addAction(QStringLiteral("window_color_sheme"), windowColorSchemeMenu);
  
-+    // Cupertino Surf: a gear for the action menu and a search field on the right of the toolbar
-+    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
-+        actionCollection()->action(KStandardAction::name(KStandardAction::HamburgerMenu))->setIcon(QIcon::fromTheme(QStringLiteral("cupertino-gear")));
++    // KoroUITalgias: a search field on the right of the toolbar; the action menu is a gear on the Mac and "Organize" in Windows
++    if (KoroBar::wanted()) {
++        const bool seven = KoroBar::seven();
++        auto actionMenu = actionCollection()->action(KStandardAction::name(KStandardAction::HamburgerMenu));
++        if (seven) {
++            actionMenu->setText(i18nc("@action:intoolbar", "Organize") + QStringLiteral("  \u25be"));
++            actionMenu->setIconText(i18nc("@action:intoolbar", "Organize") + QStringLiteral("  \u25be"));
++            auto open = new QAction(i18nc("@action:intoolbar", "Open"), this);
++            open->setVisible(false);
++            connect(open, &QAction::triggered, this, [this] {
++                const KFileItemList items = m_activeViewContainer->view()->selectedItems();
++                if (items.size() == 1 && items.first().isDir()) {
++                    changeUrl(items.first().targetUrl());
++                } else {
++                    Q_EMIT m_activeViewContainer->view()->itemsActivated(items);
++                }
++            });
++            connect(this, &DolphinMainWindow::selectionChanged, open, [open](const KFileItemList &items) {
++                open->setVisible(!items.isEmpty());
++            });
++            actionCollection()->addAction(QStringLiteral("koro_open"), open);
++            auto folder = new QAction(i18nc("@action:intoolbar", "New folder"), this);
++            connect(folder, &QAction::triggered, this, [this] {
++                actionCollection()->action(QStringLiteral("create_dir"))->trigger();
++            });
++            actionCollection()->addAction(QStringLiteral("koro_new_folder"), folder);
++        } else {
++            actionMenu->setIcon(QIcon::fromTheme(QStringLiteral("cupertino-gear")));
++        }
 +        auto field = new QLineEdit;
 +        field->setObjectName(QStringLiteral("cupertinoSearchField"));
 +        field->setClearButtonEnabled(true);
 +        field->setFixedWidth(210);
-+        field->setStyleSheet(
++        field->setStyleSheet(seven ? QStringLiteral("QLineEdit { background: rgba(255, 255, 255, 225); color: black; border: 1px solid rgba(60, 84, 111, 170); border-radius: 0; min-height: 22px; max-height: 22px; padding: 0 3px; }"
++                                                    "QLineEdit:focus { background: white; }") :
 +            QStringLiteral("QLineEdit { background: palette(base); border: 1px solid rgba(0, 0, 0, 110); border-top-color: rgba(0, 0, 0, 145); border-radius: 11px; min-height: 20px; max-height: 20px; }"
 +                           "QLineEdit:focus { border-color: #5f95dc; }"));
 +        field->setAccessibleName(i18nc("@label:textbox", "Search"));
-+        field->addAction(QIcon::fromTheme(QStringLiteral("cupertino-search")), QLineEdit::LeadingPosition);
++        if (seven) {
++            field->addAction(QIcon::fromTheme(QStringLiteral("search")), QLineEdit::TrailingPosition);
++            QFont italic = field->font();
++            connect(this, &DolphinMainWindow::urlChanged, field, [field](const QUrl &url) {
++                const QString name = url.adjusted(QUrl::StripTrailingSlash).fileName();
++                field->setPlaceholderText(name.isEmpty() ? i18nc("@info:placeholder", "Search") : i18nc("@info:placeholder", "Search %1", name));
++            });
++            connect(field, &QLineEdit::textChanged, field, [field, italic](const QString &text) {
++                QFont f = italic;
++                f.setItalic(text.isEmpty());
++                field->setFont(f);
++            });
++            italic.setItalic(true);
++            field->setFont(italic);
++        } else {
++            field->addAction(QIcon::fromTheme(QStringLiteral("cupertino-search")), QLineEdit::LeadingPosition);
++        }
 +        connect(field, &QLineEdit::textChanged, this, [this](const QString &text) {
 +            m_activeViewContainer->searchFromToolbar(text);
 +        });
@@ -215,7 +310,7 @@
      m_recentFiles = new KRecentFilesAction(this);
  }
  
-@@ -2547,6 +2594,7 @@
+@@ -2547,6 +2648,7 @@
      placesDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
  
      m_placesPanel = new PlacesPanel(placesDock);
@@ -223,6 +318,32 @@
      m_placesPanel->setCustomContextMenuActions({lockLayoutAction});
      placesDock->setWidget(m_placesPanel);
  
+@@ -3004,6 +3106,17 @@
+ {
+     auto navigators = static_cast<DolphinNavigatorsWidgetAction *>(actionCollection()->action(QStringLiteral("url_navigators")));
+     navigators->setBackgroundEnabled(navigators->isInToolbar());
++    if (KoroBar::seven()) {
++        // The address box of Explorer
++        for (auto navigator : {navigators->primaryUrlNavigator(), navigators->secondaryUrlNavigator()}) {
++            if (navigator) {
++                navigator->setBackgroundEnabled(false);
++                navigator->setAttribute(Qt::WA_StyledBackground);
++                navigator->setObjectName(QStringLiteral("koroAddress"));
++                navigator->setStyleSheet(QStringLiteral("#koroAddress { background: rgba(255, 255, 255, 225); border: 1px solid rgba(60, 84, 111, 170); }"));
++            }
++        }
++    }
+ }
+ 
+ bool DolphinMainWindow::isKompareInstalled() const
+@@ -3192,6 +3305,7 @@
+     m_tabWidget->currentTabPage()->insertNavigatorsWidget(navigators);
+ 
+     updateAllowedToolbarAreas();
++    KoroBar::dress(this, m_backAction, m_forwardAction);
+     updateNavigatorsBackground();
+     (static_cast<KHamburgerMenu *>(actionCollection()->action(KStandardAction::name(KStandardAction::HamburgerMenu))))->hideActionsOf(toolBar());
+ }
 --- a/src/dolphinmainwindow.h
 +++ b/src/dolphinmainwindow.h
 @@ -352,6 +352,9 @@
@@ -235,9 +356,29 @@
      /**
       * Updates the text of the paste action dependent on
       * the number of items which are in the clipboard.
+--- a/src/dolphinnavigatorswidgetaction.cpp
++++ b/src/dolphinnavigatorswidgetaction.cpp
+@@ -18,6 +18,7 @@
+ #include <KIO/CommandLauncherJob>
+ #include <KJob>
+ 
++#include <QIcon>
+ #include <QApplication>
+ #include <QHBoxLayout>
+ #include <QPushButton>
+@@ -72,6 +73,9 @@
+             leadingSpacing = 0;
+         }
+     }
++    if (QIcon::themeName() == QLatin1String("KoroSeven")) {
++        leadingSpacing = 2; // the address starts right after Forward, like in Explorer
++    }
+     spacing(Primary, Leading)->setMinimumWidth(leadingSpacing);
+     spacing(Primary, Trailing)->setFixedWidth(trailingSpacing);
+ 
 --- a/src/dolphinplacesmodelsingleton.cpp
 +++ b/src/dolphinplacesmodelsingleton.cpp
-@@ -71,6 +71,13 @@
+@@ -71,6 +71,16 @@
  {
      switch (role) {
      case Qt::DecorationRole:
@@ -247,24 +388,109 @@
 +            if (QIcon::hasThemeIcon(side)) {
 +                return QIcon::fromTheme(side);
 +            }
++            const auto group = KFilePlacesModel::groupType(index);
++            const bool disk = group == KFilePlacesModel::DevicesType || group == KFilePlacesModel::RemovableDevicesType;
++            return QIcon::fromTheme(disk ? QStringLiteral("cupertino-side-drive-harddisk") : QStringLiteral("cupertino-side-folder"));
 +        }
          if (isTrash(index)) {
              if (m_isEmpty) {
                  return QIcon::fromTheme(QStringLiteral("user-trash"));
-@@ -88,6 +95,13 @@
+@@ -79,6 +89,12 @@
+             }
+         }
+         break;
++    case KFilePlacesModel::CapacityBarRecommendedRole:
++        // KoroUITalgias: neither Finder nor Explorer show how full a disk is here
++        if (QIcon::themeName() == QLatin1String("CupertinoSurf") || QIcon::themeName() == QLatin1String("KoroSeven")) {
++            return false;
++        }
++        break;
+     case KFilePlacesModel::GroupRole: {
+         // When panels are unlocked, avoid a double "Places" heading,
+         // one from the panel title bar, one from the places view section.
+@@ -88,6 +104,31 @@
                  return QString();
              }
          }
++        // KoroUITalgias: headings like in Explorer
++        if (QIcon::themeName() == QLatin1String("KoroSeven")) {
++            switch (KFilePlacesModel::groupType(index)) {
++            case KFilePlacesModel::PlacesType:
++                return QStringLiteral("Favorites");
++            case KFilePlacesModel::RemoteType:
++                return QStringLiteral("Network");
++            case KFilePlacesModel::RecentlySavedType:
++                return QStringLiteral("Recent Places");
++            case KFilePlacesModel::DevicesType:
++                return QStringLiteral("Computer");
++            default:
++                break;
++            }
++        }
 +        // Cupertino Surf: Finder style headings
 +        if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
 +            if (KFilePlacesModel::groupType(index) == KFilePlacesModel::PlacesType) {
 +                return QStringLiteral("FAVORITES");
++            }
++            if (KFilePlacesModel::groupType(index) == KFilePlacesModel::RemoteType) {
++                return QStringLiteral("SHARED");
 +            }
 +            return KFilePlacesModel::data(index, role).toString().toUpper();
 +        }
          break;
      }
      }
+--- a/src/dolphintabbar.cpp
++++ b/src/dolphintabbar.cpp
+@@ -8,6 +8,7 @@
+ #include "dolphin_generalsettings.h"
+ #include <KLocalizedString>
+ 
++#include <QIcon>
+ #include <QApplication>
+ #include <QDrag>
+ #include <QDragEnterEvent>
+@@ -64,6 +65,20 @@
+     connect(GeneralSettings::self(), &GeneralSettings::tabBarChanged, this, &DolphinTabBar::slotTabBarChanged);
+ 
+     QTimer::singleShot(0, this, &DolphinTabBar::slotTabBarChanged);
++
++    // Cupertino Surf: Finder's gray tabs, which fill the row and have no picture
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        const bool dark = palette().color(QPalette::Window).lightness() < 128;
++        setIconSize(QSize(0, 0));
++        setDrawBase(false);
++        setStyleSheet(QStringLiteral("QTabBar { background: %1; alignment: left; }"
++                                     "QTabBar::tab { min-height: 21px; max-height: 21px; padding: 0 6px; font-weight: bold; color: %2; border: 0; border-right: 1px solid %3; border-bottom: 1px solid %3;"
++                                     " background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 %4, stop:0.25 %1, stop:1 %1); }"
++                                     "QTabBar::tab:hover:!selected { background: %5; }"
++                                     "QTabBar::tab:selected { color: %6; background: %7; }")
++                          .arg(QLatin1String(dark ? "#262628" : "#a6a6a6"), QLatin1String(dark ? "#9a9a9a" : "#4c4c4c"), QLatin1String(dark ? "#121213" : "#6e6e6e"),
++                               QLatin1String(dark ? "#1e1e20" : "#959595"), QLatin1String(dark ? "#2c2c2e" : "#aeaeae"), QLatin1String(dark ? "#e2e2e2" : "#2e2e2e"), QLatin1String(dark ? "#353537" : "#bababa")));
++    }
+ }
+ 
+ QSize DolphinTabBar::tabSizeHint(int index) const
+@@ -74,7 +89,9 @@
+         return defaultSize;
+     } else if (GeneralSettings::tabStyle() == GeneralSettings::EnumTabStyle::FullWidth && count() > 0) {
+         QSize defaultSize = QTabBar::tabSizeHint(index);
+-        const int buttonSpace = (m_newTabButton && m_newTabButton->isVisible()) ? m_newTabButton->width() : 0;
++        const int buttonSpace = (m_newTabButton && m_newTabButton->isVisible()) ? m_newTabButton->width()
++            : QIcon::themeName() == QLatin1String("CupertinoSurf")                 ? 24
++                                                                                 : 0;
+         defaultSize.setWidth(qMax(25, (width() - buttonSpace) / count()));
+         return defaultSize;
+     }
+@@ -428,7 +445,7 @@
+         setExpanding(false);
+         setUsesScrollButtons(true);
+     } else if (GeneralSettings::tabStyle() == GeneralSettings::EnumTabStyle::FullWidth) {
+-        setExpanding(true);
++        setExpanding(QIcon::themeName() != QLatin1String("CupertinoSurf")); // room for the + there
+         setUsesScrollButtons(false);
+     } else {
+         setExpanding(false);
 --- a/src/dolphintabpage.cpp
 +++ b/src/dolphintabpage.cpp
 @@ -12,6 +12,7 @@
@@ -275,26 +501,37 @@
  #include <QStyle>
  #include <QVariantAnimation>
  
-@@ -251,17 +252,21 @@
+@@ -251,17 +252,30 @@
      } else {
          // We set a row minimum height, so the height does not visibly change whenever
          // navigatorsWidget is inserted which happens every time the current tab is changed.
 -        gridLayout->setRowMinimumHeight(0, navigatorsWidget->primaryUrlNavigator()->height());
 -        gridLayout->setRowMinimumHeight(1, 1);
+-
+-        gridLayout->addWidget(navigatorsWidget->requestWidget(this), 0, 0);
 +        // Cupertino Surf: the path bar is at the bottom, like in Finder
 +        const bool surf = QIcon::themeName() == QLatin1String("CupertinoSurf");
 +        const int navigatorRow = surf ? 4 : 0;
 +        const int separatorRow = surf ? 3 : 1;
-+        gridLayout->setRowMinimumHeight(navigatorRow, navigatorsWidget->primaryUrlNavigator()->height());
-+        gridLayout->setRowMinimumHeight(separatorRow, 1);
- 
--        gridLayout->addWidget(navigatorsWidget->requestWidget(this), 0, 0);
-+        gridLayout->addWidget(navigatorsWidget->requestWidget(this), navigatorRow, 0);
++        gridLayout->setRowMinimumHeight(navigatorRow, surf ? 0 : navigatorsWidget->primaryUrlNavigator()->height());
++        gridLayout->setRowMinimumHeight(separatorRow, surf ? 0 : 1);
++
++        QWidget *navigators = navigatorsWidget->requestWidget(this);
++        gridLayout->addWidget(navigators, navigatorRow, 0);
++        if (surf) {
++            // Finder has no path bar unless you ask for it: it comes with Ctrl+L and goes when you are done
++            auto show = [navigators](bool editing) {
++                navigators->setVisible(editing);
++            };
++            show(navigatorsWidget->primaryUrlNavigator()->isUrlEditable());
++            connect(navigatorsWidget->primaryUrlNavigator(), &KUrlNavigator::editableStateChanged, navigators, show);
++        }
          if (!m_navigatorSeparator) {
              m_navigatorSeparator = std::make_unique<QFrame>(this);
          }
          m_navigatorSeparator->setFrameStyle(QFrame::HLine);
-         m_navigatorSeparator->setFixedHeight(1);
+-        m_navigatorSeparator->setFixedHeight(1);
++        m_navigatorSeparator->setFixedHeight(surf ? 0 : 1);
          m_navigatorSeparator->setContentsMargins(0, 0, 0, 0);
 -        gridLayout->addWidget(m_navigatorSeparator.get(), 1, 0);
 +        gridLayout->addWidget(m_navigatorSeparator.get(), separatorRow, 0);
@@ -336,6 +573,265 @@
      /**
       * Points the view at the view properties the @p url is displayed with. A search has its own,
       * under "search" rather than under the folder, and is left by navigating and by a redirection
+--- a/src/korobar.h
++++ b/src/korobar.h
+@@ -0,0 +1,256 @@
++// KoroUITalgias: what Finder and Explorer have around the files. Only used while one of its skins is on.
++//   Cupertino Surf   a gray bar along the whole window: how much is here, and the size of the icons
++//   KoroSeven        the details pane along the whole window, and the command bar under the address
++#ifndef KOROBAR_H
++#define KOROBAR_H
++
++#include "views/dolphinview.h"
++#include "views/zoomlevelinfo.h"
++
++#include <KFormat>
++#include <KLocalizedString>
++#include <KToolBar>
++
++#include <QGuiApplication>
++#include <QIcon>
++#include <QLocale>
++#include <QMainWindow>
++#include <QMenu>
++#include <QPainter>
++#include <QPointer>
++#include <QSlider>
++#include <QStatusBar>
++#include <QStorageInfo>
++#include <QTimer>
++#include <QToolButton>
++
++// Paints Back and Forward of Explorer at their own size
++class KoroRound : public QObject
++{
++public:
++    explicit KoroRound(QToolButton *button)
++        : QObject(button)
++        , m_button(button)
++    {
++    }
++
++protected:
++    bool eventFilter(QObject *watched, QEvent *event) override
++    {
++        if (watched != m_button || event->type() != QEvent::Paint) {
++            return QObject::eventFilter(watched, event);
++        }
++        QPainter p(m_button);
++        const QRect r = m_button->rect().adjusted(1, 1, -1, -1);
++        p.setOpacity(m_button->isEnabled() ? 1.0 : 0.4);
++        m_button->icon().paint(&p, r);
++        if (m_button->isEnabled() && (m_button->underMouse() || m_button->isDown())) {
++            p.setRenderHint(QPainter::Antialiasing);
++            p.setPen(Qt::NoPen);
++            p.setBrush(m_button->isDown() ? QColor(0, 20, 60, 70) : QColor(255, 255, 255, 60));
++            p.drawEllipse(r.adjusted(1, 1, -1, -1));
++        }
++        return true;
++    }
++
++private:
++    QToolButton *const m_button;
++};
++
++class KoroBar : public QStatusBar
++{
++public:
++    static bool surf() { return QIcon::themeName() == QLatin1String("CupertinoSurf"); }
++    static bool seven() { return QIcon::themeName() == QLatin1String("KoroSeven"); }
++    static bool wanted() { return surf() || seven(); }
++
++    explicit KoroBar(QMainWindow *window)
++        : QStatusBar(window)
++        , m_surf(surf())
++    {
++        setObjectName(QStringLiteral("koroBar"));
++        setSizeGripEnabled(false);
++        setFixedHeight(m_surf ? 24 : 58);
++        m_later.setSingleShot(true);
++        m_later.setInterval(40);
++        connect(&m_later, &QTimer::timeout, this, [this] { look(); });
++        if (m_surf) {
++            m_size = new QSlider(Qt::Horizontal, this);
++            m_size->setRange(ZoomLevelInfo::minimumLevel(), ZoomLevelInfo::maximumLevel());
++            m_size->setAccessibleName(i18nc("@label:slider", "Icon size"));
++            connect(m_size, &QSlider::valueChanged, this, [this](int level) { if (m_view) m_view->setZoomLevel(level); });
++        }
++        window->setStatusBar(this);
++    }
++
++    void follow(DolphinView *view)
++    {
++        if (m_view) m_view->disconnect(this);
++        m_view = view;
++        auto soon = [this] { m_later.start(); };
++        connect(view, &DolphinView::selectionChanged, this, soon);
++        connect(view, &DolphinView::itemCountChanged, this, soon);
++        connect(view, &DolphinView::directoryLoadingCompleted, this, soon);
++        connect(view, &DolphinView::urlChanged, this, soon);
++        connect(view, &DolphinView::zoomLevelChanged, this, soon);
++        soon();
++    }
++
++    // Buttons that look like the ones around them were made for
++    static void dress(QMainWindow *window, QAction *back, QAction *forward)
++    {
++        auto *bar = window->findChild<KToolBar *>(QStringLiteral("mainToolBar"));
++        if (!bar || !wanted()) return;
++        if (surf()) {
++            back->setIcon(QIcon::fromTheme(QStringLiteral("cupertino-back"), back->icon()));
++            forward->setIcon(QIcon::fromTheme(QStringLiteral("cupertino-forward"), forward->icon()));
++            for (QAction *action : bar->actions()) {
++                const QString name = action->objectName();
++                const char *icon = name == QLatin1String("icons") ? "cupertino-view-icons" : name == QLatin1String("details") ? "cupertino-view-list" : name == QLatin1String("columns") ? "cupertino-view-columns" : name == QLatin1String("compact") ? "cupertino-view-compact" : nullptr;
++                if (icon) action->setIcon(QIcon::fromTheme(QLatin1String(icon), action->icon()));
++            }
++        }
++        for (QAction *action : {back, forward}) {
++            auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(action));
++            if (!button) continue;
++            // The list of visited folders opens with the right button, so there is no arrow next to it
++            if (QMenu *visited = button->menu()) {
++                button->setMenu(nullptr);
++                button->setContextMenuPolicy(Qt::CustomContextMenu);
++                QObject::connect(button, &QWidget::customContextMenuRequested, visited, [button, visited] { visited->popup(button->mapToGlobal(QPoint(0, button->height()))); });
++            }
++            if (seven()) {
++                action->setIcon(QIcon::fromTheme(action == back ? QStringLiteral("koroseven-back") : QStringLiteral("koroseven-forward")));
++                button->setToolButtonStyle(Qt::ToolButtonIconOnly);
++                button->setStyleSheet(QStringLiteral("QToolButton { border: 0; background: transparent; padding: 0; margin: 0 1px; }"));
++                button->installEventFilter(new KoroRound(button)); // Qt gives every button of a toolbar the same picture size
++                button->setFixedSize(29, 29);
++            }
++        }
++        if (!seven()) return;
++        for (QAction *action : bar->actions()) {
++            auto *button = action->objectName() == QLatin1String("view_redisplay") ? qobject_cast<QToolButton *>(bar->widgetForAction(action)) : nullptr;
++            if (button) button->setToolButtonStyle(Qt::ToolButtonIconOnly);
++        }
++        // The symbols at the right end of the command bar have no text
++        auto *commands = window->findChild<KToolBar *>(QStringLiteral("commandBar"));
++        if (commands) {
++            const std::pair<const char *, const char *> symbols[] = {{"view_settings", "koroseven-views"}, {"show_information_panel", "koroseven-pane"}, {"help_contents", "koroseven-help"}};
++            for (const auto &[name, icon] : symbols) {
++                for (QAction *action : commands->actions()) {
++                    auto *button = action->objectName() == QLatin1String(name) ? qobject_cast<QToolButton *>(commands->widgetForAction(action)) : nullptr;
++                    if (!button) continue;
++                    action->setIcon(QIcon::fromTheme(QLatin1String(icon)));
++                    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
++                    button->setIconSize(QSize(18, 18));
++                }
++            }
++        }
++        bar->setMovable(false);
++        bar->setStyleSheet(QStringLiteral("QToolBar { background: transparent; border: 0; padding: 3px 5px 5px 3px; spacing: 3px; }"));
++        if (commands) {
++            for (QAction *action : commands->actions()) {
++                if (action->text().startsWith(i18nc("@action:intoolbar", "Organize")) && commands->widgetForAction(action)) commands->widgetForAction(action)->setObjectName(QStringLiteral("koroOrganize"));
++            }
++            commands->setMovable(false);
++            commands->setStyleSheet(QStringLiteral(
++                "QToolBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fbfdfe, stop:0.5 #ebf2fa, stop:0.51 #dfe9f5, stop:1 #dce7f5); border: 0; border-top: 1px solid #f7fafd; border-bottom: 1px solid #a5b7cc; padding: 2px 8px; spacing: 2px; }"
++                "QToolButton { color: #1e395b; background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 3px 9px; }"
++                "QToolButton:hover { border-color: #b0c6de; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f8fbfe, stop:0.5 #e3edf8, stop:0.51 #d3e2f2, stop:1 #e2edf9); }"
++                "QToolButton:pressed, QToolButton:checked { border-color: #8aa8c8; background: #cfdff0; }"
++                "QToolButton#koroOrganize::menu-indicator { image: none; }"
++                "QToolButton::menu-indicator { subcontrol-position: right center; right: 2px; }"));
++        }
++    }
++
++protected:
++    void resizeEvent(QResizeEvent *event) override
++    {
++        QStatusBar::resizeEvent(event);
++        if (m_size) m_size->setGeometry(width() - 122, (height() - 18) / 2 + 1, 108, 18);
++    }
++    void paintEvent(QPaintEvent *) override
++    {
++        QPainter p(this);
++        const bool front = window()->isActiveWindow();
++        if (m_surf) {
++            const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
++            QLinearGradient gray(0, 0, 0, height());
++            gray.setColorAt(0, dark ? QColor(front ? "#353537" : "#2e2e30") : front ? QColor(214, 214, 214) : QColor(240, 240, 240));
++            gray.setColorAt(1, dark ? QColor(front ? "#29292b" : "#2a2a2c") : front ? QColor(184, 184, 184) : QColor(232, 232, 232));
++            p.fillRect(rect(), gray);
++            p.fillRect(0, 0, width(), 1, dark ? QColor(18, 18, 19) : front ? QColor(130, 130, 130) : QColor(180, 180, 180));
++            if (!dark) p.fillRect(0, 1, width(), 1, QColor(255, 255, 255, 120));
++            p.setPen(dark ? QColor(front ? "#dcdcdc" : "#8a8a8a") : QColor(front ? "#2b2b2b" : "#8a8a8a"));
++            QFont small = font(); small.setPointSizeF(small.pointSizeF() * 0.92); p.setFont(small);
++            p.drawText(rect().adjusted(130, 1, -130, 0), Qt::AlignCenter, p.fontMetrics().elidedText(m_name, Qt::ElideMiddle, width() - 260));
++            return;
++        }
++        QLinearGradient pale(0, 0, 0, height()); pale.setColorAt(0, QColor("#f3f7fc")); pale.setColorAt(1, QColor("#e4ecf7"));
++        p.fillRect(rect(), pale);
++        p.fillRect(0, 0, width(), 1, QColor("#ccd9ea")); p.fillRect(0, 1, width(), 1, Qt::white);
++        m_icon.paint(&p, QRect(14, (height() - 44) / 2 + 1, 44, 44));
++        const int x = 72, line = p.fontMetrics().height(), first = height() / 2 - line, second = first + line + 2, room = width() - x - 10;
++        p.setPen(Qt::black); p.drawText(QRect(x, first, room, line), Qt::AlignVCenter, p.fontMetrics().elidedText(m_name, Qt::ElideMiddle, room));
++        p.setPen(QColor("#5a6779")); p.drawText(QRect(x, second, room, line), Qt::AlignVCenter, m_kind);
++        // Label and value, in columns after the name
++        int left = x + qMax(190, qMin(p.fontMetrics().horizontalAdvance(m_name) + 34, width() / 2)), row = 0;
++        for (const auto &[label, value] : std::as_const(m_facts)) {
++            const QRect r(left, row ? second : first, 330, line);
++            if (r.left() + 120 > width()) break;
++            p.setPen(QColor("#5a6779")); p.drawText(r, Qt::AlignVCenter, label);
++            p.setPen(Qt::black); p.drawText(r.adjusted(p.fontMetrics().horizontalAdvance(label) + 6, 0, 0, 0), Qt::AlignVCenter, value);
++            row = (row + 1) % 2; if (!row) left += 270;
++        }
++    }
++
++private:
++    void look()
++    {
++        if (!m_view) return;
++        const int here = m_view->itemsCount();
++        const KFileItemList chosen = m_view->selectedItems();
++        QString room;
++        if (m_view->url().isLocalFile()) {
++            const QStorageInfo disk(m_view->url().toLocalFile());
++            if (disk.isValid()) room = KFormat().formatByteSize(disk.bytesAvailable(), 1, KFormat::MetricBinaryDialect);
++        }
++        if (m_size) {
++            const QSignalBlocker quiet(m_size); m_size->setValue(m_view->zoomLevel());
++            m_name = chosen.isEmpty() ? i18ncp("@info:status", "%1 item", "%1 items", here) : i18nc("@info:status", "%1 of %2 selected", chosen.size(), here);
++            if (!room.isEmpty()) m_name += i18nc("@info:status free space", ", %1 available", room);
++            update();
++            return;
++        }
++        m_facts.clear(); m_kind.clear();
++        const auto when = [](const KFileItem &item) { return QLocale().toString(item.time(KFileItem::ModificationTime), QLocale::ShortFormat); };
++        if (chosen.isEmpty()) {
++            m_icon = QIcon::fromTheme(m_view->url().scheme() == QLatin1String("trash") ? QStringLiteral("user-trash") : QStringLiteral("folder"));
++            m_name = i18ncp("@info:status", "%1 item", "%1 items", here);
++            if (!room.isEmpty()) m_facts.append({i18nc("@label", "Free space:"), room});
++        } else if (chosen.size() == 1) {
++            const KFileItem item = chosen.first();
++            m_icon = QIcon::fromTheme(item.iconName()); m_name = item.text(); m_kind = item.mimeComment();
++            m_facts.append({i18nc("@label", "Date modified:"), when(item)});
++            if (item.isFile()) m_facts.append({i18nc("@label", "Size:"), KFormat().formatByteSize(item.size(), 1, KFormat::MetricBinaryDialect)});
++            if (item.isLink()) m_facts.append({i18nc("@label", "Shortcut to:"), item.linkDest()});
++        } else {
++            KIO::filesize_t sum = 0; bool folders = false;
++            for (const KFileItem &item : chosen) { if (item.isDir()) folders = true; else sum += item.size(); }
++            m_icon = QIcon::fromTheme(QStringLiteral("document-multiple"), QIcon::fromTheme(QStringLiteral("folder")));
++            m_name = i18ncp("@info:status", "%1 item selected", "%1 items selected", chosen.size());
++            if (!folders) m_facts.append({i18nc("@label", "Size:"), KFormat().formatByteSize(sum, 1, KFormat::MetricBinaryDialect)});
++        }
++        update();
++    }
++
++    const bool m_surf;
++    QPointer<DolphinView> m_view;
++    QSlider *m_size = nullptr;
++    QTimer m_later;
++    QIcon m_icon;
++    QString m_name, m_kind;
++    QList<std::pair<QString, QString>> m_facts;
++};
++
++#endif
 --- a/src/panels/places/placespanel.cpp
 +++ b/src/panels/places/placespanel.cpp
 @@ -11,6 +11,8 @@
@@ -356,7 +852,7 @@
  #include <QMenu>
  #include <QMimeData>
  #include <QShowEvent>
-@@ -87,6 +91,20 @@
+@@ -87,6 +91,86 @@
  
  PlacesPanel::~PlacesPanel() = default;
  
@@ -372,6 +868,72 @@
 +        QPainter(viewport()).fillRect(event->rect(), Qt::white); // like the navigation pane of Explorer
 +    }
 +    KFilePlacesView::paintEvent(event);
++    paintHeadings(event);
++}
++
++// KoroUITalgias: the headings of Finder (bold and gray) and Explorer (black, with a picture) over the ones KDE draws
++void PlacesPanel::paintHeadings(QPaintEvent *event)
++{
++    const bool surf = QIcon::themeName() == QLatin1String("CupertinoSurf");
++    if ((!surf && QIcon::themeName() != QLatin1String("KoroSeven")) || !model()) {
++        return;
++    }
++    // The first place of a group is taller than the others: that is where its heading is
++    int usual = 0;
++    QString last;
++    QList<std::pair<QModelIndex, QString>> firsts;
++    for (int row = 0; row < model()->rowCount(); ++row) {
++        const QModelIndex index = model()->index(row, 0);
++        const QRect rect = visualRect(index);
++        if (isRowHidden(row) || rect.isEmpty()) {
++            continue;
++        }
++        usual = usual ? qMin(usual, rect.height()) : rect.height();
++        const QString group = index.data(KFilePlacesModel::GroupRole).toString();
++        if (group != last && !group.isEmpty()) {
++            firsts.append({index, group});
++        }
++        last = group;
++    }
++    QPainter painter(viewport());
++    painter.setClipRegion(event->region());
++    QFont heading = font();
++    const bool dark = palette().color(QPalette::Base).lightness() < 128;
++    if (surf) {
++        heading.setBold(true);
++        heading.setPointSizeF(heading.pointSizeF() * 0.9);
++    }
++    painter.setFont(heading);
++    for (const auto &[index, group] : std::as_const(firsts)) {
++        QRect rect = visualRect(index);
++        const int height = rect.height() - usual;
++        if (height < 12) {
++            continue;
++        }
++        rect.setHeight(height);
++        painter.setCompositionMode(QPainter::CompositionMode_Source);
++        painter.fillRect(rect, surf ? CupertinoGlass::color(this) : QColor(Qt::white));
++        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
++        if (surf) {
++            rect.adjust(8, 0, -4, -3);
++            if (!dark) {
++                painter.setPen(QColor(255, 255, 255, 150));
++                painter.drawText(rect.translated(0, 1), Qt::AlignLeft | Qt::AlignBottom, group);
++            }
++            painter.setPen(dark ? QColor(150, 156, 166) : QColor(103, 114, 130));
++            painter.drawText(rect, Qt::AlignLeft | Qt::AlignBottom, group);
++        } else {
++            const auto type = static_cast<KFilePlacesModel *>(model())->groupType(index);
++            const QString icon = type == KFilePlacesModel::PlacesType ? QStringLiteral("koroseven-favorites")
++                : type == KFilePlacesModel::RemoteType                ? QStringLiteral("network-workgroup")
++                : type == KFilePlacesModel::RecentlySavedType         ? QStringLiteral("folder-recent")
++                                                                      : QStringLiteral("computer");
++            const int side = qMin(16, height - 2);
++            QIcon::fromTheme(icon).paint(&painter, QRect(rect.left() + 4, rect.bottom() - side, side, side));
++            painter.setPen(palette().color(QPalette::Text));
++            painter.drawText(rect.adjusted(25, 0, -4, 0), Qt::AlignLeft | Qt::AlignBottom, group);
++        }
++    }
 +}
 +
  void PlacesPanel::setUrl(const QUrl &url)
@@ -379,11 +941,12 @@
      KFilePlacesView::setUrl(url);
 --- a/src/panels/places/placespanel.h
 +++ b/src/panels/places/placespanel.h
-@@ -55,6 +55,7 @@
+@@ -55,6 +55,8 @@
  
  protected:
      void dragMoveEvent(QDragMoveEvent *event) override;
 +    void paintEvent(QPaintEvent *event) override;
++    void paintHeadings(QPaintEvent *event);
  
  private Q_SLOTS:
      void slotConfigureTrash();
@@ -434,7 +997,17 @@
      m_label->setTextFormat(Qt::PlainText);
      m_label->setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::TextSelectableByKeyboard); // for accessibility but also to allow copy-pasting this text.
  
-@@ -423,7 +427,7 @@
+@@ -311,7 +315,8 @@
+ 
+ void DolphinStatusBar::updateMode()
+ {
+-    switch (GeneralSettings::showStatusBar()) {
++    // KoroUITalgias: the bar along the whole window says it instead
++    switch (QIcon::themeName() == QLatin1String("CupertinoSurf") || QIcon::themeName() == QLatin1String("KoroSeven") ? int(GeneralSettings::EnumShowStatusBar::Disabled) : GeneralSettings::showStatusBar()) {
+     case GeneralSettings::EnumShowStatusBar::Small:
+         setEnabled(true);
+         m_spaceInfo->setShown(false);
+@@ -423,7 +428,7 @@
      }
  
      m_zoomSlider->setVisible(showZoomSlider);
@@ -443,7 +1016,7 @@
      updateContentsMargins();
  }
  
-@@ -470,6 +474,17 @@
+@@ -470,6 +475,17 @@
      }
      // Draw regular statusbar.
      else {

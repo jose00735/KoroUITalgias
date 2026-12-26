@@ -11,9 +11,9 @@
         <Action name="columns"/>
         <Action name="compact"/>
         <Separator name="s2"/>
-        <Action name="hamburger_menu"/>
-        <Separator name="s3"/>
         <Action name="view_settings"/>
+        <Separator name="s3"/>
+        <Action name="hamburger_menu"/>
         <Separator name="s4"/>
         <Action name="split_view"/>
         <Spacer name="sp"/>

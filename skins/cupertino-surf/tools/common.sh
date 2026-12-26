@@ -5,6 +5,7 @@ CONFIGS=(kdeglobals kwinrc plasmarc kcminputrc ksplashrc auroraerc plasmashellrc
 PARTS=("aurorae/themes/$ID" "aurorae/themes/${ID}Dark" "plasma/desktoptheme/${ID}Dark" "plasma/look-and-feel/org.cupertinosurf.dark" "color-schemes/${ID}Dark.colors" "themes/${ID}Dark" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "themes/$ID" "kwin/tabbox/$ID" "kwin/effects/cupertinosurf_cube" "plasma/plasmoids/org.cupertinosurf.applemenu" "plasma/plasmoids/org.cupertinosurf.dock" "plasma/plasmoids/org.cupertinosurf.spotlight" "plasma/plasmoids/org.cupertinosurf.volumes" plasma/plasmoids/org.koroui.gauges "sounds/$ID")
 die() { echo "$*" >&2; exit 1; }
 BLUR=10 # normal blur strength, 0 to 15
+mac_tools=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 QD=$(command -v qdbus6 || echo /usr/lib/qt6/bin/qdbus)
 gtk_theme() { timeout 5 "$QD" org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.gtkTheme 2>/dev/null; }
 set_gtk() { timeout 5 "$QD" org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme "$1" >/dev/null 2>&1 || true; }
@@ -12,7 +13,7 @@ reload_kwin() { timeout 5 "$QD" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 |
 # KWin only starts or stops effects when told to, so match the running ones to kwinrc
 sync_effects() {
   local e want
-  for e in magiclamp:false squash:true slideback:false morphingpopups:true blur:true slide:true cupertinosurf_cube:false; do
+  for e in magiclamp:false squash:true slideback:false morphingpopups:true blur:true slide:true cupertinosurf_cube:false koroseven_glass:false; do
     want=$(kreadconfig6 --file kwinrc --group Plugins --key "${e%:*}Enabled" --default "${e#*:}")
     if [ "$want" = true ]; then want=loadEffect; else want=unloadEffect; fi
     timeout 5 "$QD" org.kde.KWin /Effects "org.kde.kwin.Effects.$want" "${e%:*}" >/dev/null 2>&1 || true
@@ -134,6 +135,7 @@ apply_apps() {
   put "$STATE/prefs.desktop" applications/org.cupertinosurf.preferences.desktop; rm -f "$STATE/prefs.desktop"
   setk konsolerc "Desktop Entry" DefaultProfile CupertinoBasic.profile; setk konsolerc KonsoleWindow RememberWindowSize false bool
   setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
+  setk dolphinrc DetailsMode IconSize 16; setk dolphinrc DetailsMode PreviewSize 16; setk dolphinrc General TabStyle FullWidth
   # Yakuake: green on black glass. Konsole keeps its own default. Menlo is used if you have it, Meslo otherwise
   [ -z "$(fc-list Menlo)" ] || sed -i 's/^Font=Meslo LG S,/Font=Menlo,/' "$DATA/konsole/CupertinoMatrix.profile"
   fc-cache "$DATA/fonts" 2>/dev/null || true
@@ -203,7 +205,7 @@ vanilla_files() {
   for k in widgetStyle LookAndFeelPackage AutomaticLookAndFeel contrast; do d kdeglobals KDE $k; done
   d kdeglobals Icons Theme; d kdeglobals Sounds Theme; for k in ToolButtonStyle ToolButtonStyleOtherToolbars; do d kdeglobals "Toolbar style" $k; done; d kdeglobals MainToolbarIcons Size; d kdeglobals ToolbarIcons Size
   for k in library theme ButtonsOnLeft ButtonsOnRight BorderSize BorderSizeAuto; do d kwinrc org.kde.kdecoration2 $k; done
-  for k in magiclamp squash slideback morphingpopups blur slide cupertinosurf_cube translucency wobblywindows; do d kwinrc Plugins ${k}Enabled; done
+  for k in magiclamp squash slideback morphingpopups blur slide cupertinosurf_cube koroseven_glass translucency wobblywindows; do d kwinrc Plugins ${k}Enabled; done
   d kwinrc TabBox LayoutName; for k in BlurStrength NoiseStrength; do d kwinrc Effect-blur $k; done; d kwinrc Effect-magiclamp AnimationDuration
   d kcminputrc Mouse cursorTheme; d ksplashrc KSplash Theme; d ksplashrc KSplash Engine
   rm -f "$CFG/gtk-4.0/gtk.css" "$CFG/gtk-3.0/gtk.css" 2>/dev/null || true
@@ -217,6 +219,17 @@ vanilla_live() {
   set_gtk Breeze
   for n in gtk-theme font-name color-scheme; do gsettings reset org.gnome.desktop.interface $n 2>/dev/null || true; done
   notify 2; notify 0; notify 1; notify 5; reload_kwin; sync_effects
+}
+shell_script() { timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$1")" 2>/dev/null; }
+# The programs pinned to the taskbar or the Dock are remembered for each skin
+PINS=${XDG_CONFIG_HOME:-$HOME/.config}/korouitalgias/pins-$ID
+save_pins() {
+  local now; now=$(shell_script "$mac_tools/pins.js" | sed -n 's/^pins //p') || true
+  [ -z "$now" ] || { mkdir -p "$(dirname "$PINS")"; echo "$now" > "$PINS"; }
+}
+load_pins() {
+  [ -s "$PINS" ] || return 0
+  timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "var wanted = $(python3 -c 'import json,sys; print(json.dumps([p for p in open(sys.argv[1]).read().strip().split(",") if p]))' "$PINS"); $(cat "$mac_tools/pins.js")" >/dev/null 2>&1 || true
 }
 stop_shell() { managed=0; if systemctl --user is-active -q plasma-plasmashell.service 2>/dev/null; then managed=1; systemctl --user stop plasma-plasmashell.service; elif [ -n "${KORO_SHELL:-}" ]; then kquitapp6 plasmashell >/dev/null 2>&1 || true; sleep 2; fi; }
 start_shell() {

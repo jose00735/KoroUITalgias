@@ -5,7 +5,7 @@ var start = bar.addWidget("org.koroui.seven.start"); start.globalShortcut = "Alt
 var tasks = bar.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", ["preferred://browser", "preferred://filemanager", "applications:vlc.desktop"]);
-tasks.writeConfig("iconSpacing", 1); tasks.writeConfig("maxStripes", 1); tasks.writeConfig("indicateAudioStreams", true);
+tasks.writeConfig("iconSpacing", 4); tasks.writeConfig("maxStripes", 1); tasks.writeConfig("indicateAudioStreams", true);
 bar.addWidget("org.kde.plasma.systemtray");
 bar.addWidget("org.koroui.seven.clock");
 bar.addWidget("org.koroui.seven.showdesktop");

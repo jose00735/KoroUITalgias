@@ -9,7 +9,7 @@ PlasmoidItem {
     preferredRepresentation: compactRepresentation
     property date now: new Date()
     readonly property string time: now.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-    readonly property string day: now.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+    readonly property string day: now.toLocaleDateString(Qt.locale(), Qt.locale().dateFormat(Locale.ShortFormat).replace(/y+/, "yyyy"))
     toolTipMainText: now.toLocaleDateString(Qt.locale(), Locale.LongFormat)
     toolTipSubText: ""
     Timer {
@@ -19,6 +19,18 @@ PlasmoidItem {
         onTriggered: root.now = new Date()
     }
     onExpandedChanged: now = new Date()
+    // The arrow of the notification area belongs at its left end. Its row can be turned around; nothing happens if Plasma changes it
+    Timer {
+        property int tries: 0
+        interval: 1500; running: true; repeat: true
+        function look(item, depth) {
+            if (!item || depth > 14) return false;
+            if (String(item).startsWith("ExpanderArrow") && item.parent && item.parent.layoutDirection !== undefined) { item.parent.layoutDirection = Qt.RightToLeft; return true; }
+            for (let i = 0; i < item.children.length; ++i) if (look(item.children[i], depth + 1)) return true;
+            return false;
+        }
+        onTriggered: { let top = root; while (top.parent) top = top.parent; if (look(top, 0) || ++tries > 12) running = false; }
+    }
     P5Support.DataSource { id: shell; engine: "executable"; onNewData: (source, data) => disconnectSource(source) }
 
     compactRepresentation: Item {
@@ -122,7 +134,7 @@ PlasmoidItem {
             Text {
                 anchors.centerIn: parent
                 text: "Change date and time settings..."; font { pixelSize: 12; underline: link.containsMouse } color: link.containsMouse ? "#3399ff" : "#0066cc"
-                MouseArea { id: link; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.expanded = false; shell.connectSource("systemsettings kcm_clock"); } }
+                MouseArea { id: link; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { root.expanded = false; shell.connectSource("sh \"${XDG_DATA_HOME:-$HOME/.local/share}/koroui-seven/controlpanel/run.sh\" kcm_clock"); } }
                 Accessible.role: Accessible.Link
                 Accessible.name: text
             }

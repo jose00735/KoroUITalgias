@@ -3,6 +3,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
+import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.private.kicker as Kicker
 
 Kicker.DashboardWindow {
@@ -43,6 +44,22 @@ Kicker.DashboardWindow {
         onRefreshed: pad.load()
     }
     Component.onCompleted: rootModel.refresh()
+
+    // Right click: keep in the Dock
+    readonly property int idRole: Qt.UserRole + 3    // FavoriteIdRole of Kicker
+    readonly property PlasmaExtras.Menu choice: PlasmaExtras.Menu {
+        id: choice
+        property string app: ""
+        property bool there: false
+        placement: PlasmaExtras.Menu.BottomPosedLeftAlignedPopup
+        function show(row, item) {
+            const id = String(pad.apps.data(pad.apps.index(row, 0), pad.idRole) || "");
+            if (!/\.desktop$/.test(id)) return;
+            app = id.startsWith("applications:") ? id : "applications:" + id;
+            there = pad.dock.kept(app); visualParent = item; openRelative();
+        }
+        PlasmaExtras.MenuItem { text: choice.there ? "Remove from Dock" : "Keep in Dock"; onClicked: pad.dock.keep(choice.app, !choice.there, -1) }
+    }
 
     function nameAt(model, i) { return String(model.data(model.index(i, 0), Qt.DisplayRole) || ""); }
     function load() {
@@ -269,7 +286,12 @@ Kicker.DashboardWindow {
                                 body1.x = 0; body1.y = 0;
                                 if (drag.active && goal >= 0) { const app = cell.modelData.name, to = pad.cells[goal]; Qt.callLater(() => pad.join(app, to)); }
                             }
-                            onClicked: pad.openFolder >= 0 ? pad.openFolder = -1 : pad.use(cell.modelData)
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.RightButton) { if (!cell.folder) choice.show(cell.modelData.row, press); }
+                                else if (pad.openFolder >= 0) pad.openFolder = -1;
+                                else pad.use(cell.modelData);
+                            }
                         }
                     }
                 }
@@ -347,7 +369,8 @@ Kicker.DashboardWindow {
                                     held.x = 0; held.y = 0;
                                     if (drag.active && out) { const app = pad.names[inner.modelData]; Qt.callLater(() => pad.takeOut(app)); }
                                 }
-                                onClicked: pad.launchRow(inner.modelData)
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                onClicked: mouse => mouse.button === Qt.RightButton ? choice.show(inner.modelData, grab) : pad.launchRow(inner.modelData)
                             }
                         }
                     }

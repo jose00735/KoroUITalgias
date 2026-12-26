@@ -11,6 +11,7 @@ if [ -f "$STATE/complete" ]; then
   font=$(cat "$STATE/gtk-font" 2>/dev/null | tr -d "'" || true); [ -z "$font" ] || gsettings set org.gnome.desktop.interface font-name "$font" 2>/dev/null || true
   cur=$(cat "$STATE/cursor" 2>/dev/null || true); [ -z "$cur" ] || plasma-apply-cursortheme "$cur" >/dev/null 2>&1 || true
   # Plasma writes its layout when it exits, so stop it before restoring the files
+  save_pins
   stop_shell
   restore_keys; restore_files
   busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
@@ -20,7 +21,7 @@ if [ -f "$STATE/complete" ]; then
   done
   [ -n "$mine" ] || vanilla_files
   while IFS= read -r p; do [ -z "$p" ] || rm -rf "${DATA:?}/$p"; done < "$STATE/parts"
-  rmdir "$DATA/kwin/tabbox" "$DATA/kwin" "$DATA/koroui-seven/controlpanel" "$DATA/koroui-seven" 2>/dev/null || true
+  rmdir "$DATA/kwin/tabbox" "$DATA/kwin/effects" "$DATA/kwin" "$DATA/koroui-seven/controlpanel" "$DATA/koroui-seven" 2>/dev/null || true
   if [ -L "$HOME/.icons/${ID}Pointer" ]; then rm "$HOME/.icons/${ID}Pointer"; rmdir "$HOME/.icons" 2>/dev/null || true; fi
   rm -rf "${CFG:?}/Kvantum/$ID"; rmdir "$CFG/Kvantum" 2>/dev/null || true
   fc-cache "$DATA/fonts" 2>/dev/null || true

@@ -3,7 +3,7 @@ here=${here:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}; mac=$here/../cup
 . "$mac/tools/common.sh"
 ID=KoroSeven; LNF=org.koroui.seven.desktop; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/koroui-seven
 PARTS=("aurorae/themes/$ID" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "kwin/tabbox/$ID" "sounds/$ID" "fonts/$ID" "themes/$ID"
-  plasma/plasmoids/org.koroui.seven.{start,clock,showdesktop} plasma/plasmoids/org.koroui.gauges)
+  plasma/plasmoids/org.koroui.seven.{start,clock,showdesktop} plasma/plasmoids/org.koroui.gauges kwin/effects/koroseven_glass)
 for w in "$here"/dist/wallpapers/*/; do [ ! -d "$w" ] || PARTS+=("wallpapers/$(basename "$w")"); done
 built() { [ -f "$here/dist/plasma/look-and-feel/$LNF/metadata.json" ]; }
 assets() { [ -f "$here/assets/theme/theme.json" ]; }
@@ -12,7 +12,7 @@ apply_feel() {
   mkdir -p "$HOME/.icons"; ln -sfn "$DATA/icons/${ID}Pointer" "$HOME/.icons/${ID}Pointer"
   plasma-apply-cursortheme "${ID}Pointer" >/dev/null 2>&1 || kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme "${ID}Pointer"
   p() { kwriteconfig6 --file kwinrc --group Plugins --type bool --key "$1Enabled" "$2"; }
-  p magiclamp false; p squash true; p blur true; p slide true; p cupertinosurf_cube false
+  p magiclamp false; p squash true; p blur true; p slide true; p cupertinosurf_cube false; p koroseven_glass true
   kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "$ID"
   reload_kwin; sync_effects
 }
@@ -28,12 +28,28 @@ apply_gtk() {
 apply_apps() {
   local f d=$DATA/koroui-seven/controlpanel
   while IFS= read -r f; do put "$here/dist/extras/$f" "$f"; done < <(cd "$here/dist/extras" && find . -type f -printf '%P\n')
-  put "$here/dist/apps/controlpanel/main.qml" koroui-seven/controlpanel/main.qml
+  for f in "$here"/dist/apps/controlpanel/*; do case $f in *.desktop) ;; *) put "$f" "koroui-seven/controlpanel/$(basename "$f")";; esac; done
+  chmod +x "$d/run.sh"; [ ! -f "$d/koroui-control-panel" ] || chmod +x "$d/koroui-control-panel"
   put "$here/dist/apps/controlpanel/org.koroui.seven.controlpanel.desktop" applications/org.koroui.seven.controlpanel.desktop
   sed -i "s#@DIR@#$d#" "$DATA/applications/org.koroui.seven.controlpanel.desktop"
   busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+  for f in "$here"/dist/apps/kxmlgui5/*/*; do put "$f" "kxmlgui5/$(basename "$(dirname "$f")")/$(basename "$f")"; done
   setk kdeglobals Sounds Theme "$ID"
   setk kdeglobals "Toolbar style" ToolButtonStyle TextBesideIcon; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars TextBesideIcon
   setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
   setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
+  setk dolphinrc DetailsMode IconSize 16; setk dolphinrc DetailsMode PreviewSize 16
+}
+# The seldom used symbols of the notification area go behind its arrow. Once per taskbar, so what you change later stays.
+# Plasma has no command for this, so it is written while plasmashell is stopped
+quiet_tray() {
+  local f=$CFG/plasma-org.kde.plasma.desktop-appletsrc group args
+  [ -f "$f" ] || return 0
+  grep -q '^plugin=org.koroui.seven.start$' "$f" || return 0
+  while IFS= read -r group; do
+    args=(); while IFS= read -r g; do args+=(--group "$g"); done < <(sed 's/^\[//; s/\]$//; s/\]\[/\n/g' <<< "$group"); args+=(--group General)
+    [ "$(kreadconfig6 --file "$f" "${args[@]}" --key korosevenTray)" != 1 ] || continue
+    kwriteconfig6 --file "$f" "${args[@]}" --key hiddenItems "$(printf '%s\n' $(kreadconfig6 --file "$f" "${args[@]}" --key hiddenItems | tr ',' ' ') org.kde.plasma.{clipboard,brightness,bluetooth,mediacontroller} | sort -u | paste -sd,)"
+    kwriteconfig6 --file "$f" "${args[@]}" --key korosevenTray 1
+  done < <(awk '/^\[/{g=$0} /^plugin=org\.kde\.plasma\.(private\.)?systemtray$/{print g}' "$f")
 }

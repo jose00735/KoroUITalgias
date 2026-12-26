@@ -12,9 +12,10 @@ handover() { # copy the newest scripts there and go on with them
   ln -sfn "$(cd "$mac" && pwd)" "$DATA/korouitalgias/skins/cupertino-surf"; ln -sfn "$(cd "$here/../../widgets" && pwd)" "$DATA/korouitalgias/widgets"
   [ ! -d "$here/previews" ] || ln -sfn "$here/previews" "$mine/previews"
 }
-if ! built && [ "$here" != "$(readlink -f "$mine")" ]; then
-  if [ "${1:-}" = import ] && [ ! -w "$here" ]; then handover; exec "$mine/skin.sh" "$@"; fi
-  if [ -f "$mine/dist/build" ]; then
+# A skin you imported yourself goes before the one in the package
+if [ "$here" != "$(readlink -f "$mine")" ]; then
+  if [ "${1:-}" = import ] && [ ! -w "$here" ]; then handover; touch "$mine/imported"; exec "$mine/skin.sh" "$@"; fi
+  if [ -f "$mine/dist/build" ] && { ! built || [ -f "$mine/imported" ]; }; then
     if [ "$(cat "$mine/sources" 2>/dev/null)" != "$(sources)" ] && [ "${1:-}" != status ]; then handover; "$mine/build.py" && sources > "$mine/sources"; fi
     exec "$mine/skin.sh" "$@"
   fi

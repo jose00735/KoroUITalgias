@@ -51,6 +51,8 @@ fi
 apply_gtk; apply_feel; apply_apps
 if [ $login = 1 ]; then sudo SKIN_DIR="$here" SKIN_ID=$ID SKIN_FONT="Segoe UI" "$mac/tools/login.sh" install; fi
 # plasmashell only sees new fonts after a restart
-stop_shell; start_shell
+stop_shell; quiet_tray; start_shell
+shell_script "$here/tools/bar.js" >/dev/null || true
+[ -z "$reset" ] || load_pins
 cp "$here/dist/build" "$STATE/build"
 echo "Windows 7 applied. Open programs pick up everything when you start them again."
