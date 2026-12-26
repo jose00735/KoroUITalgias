@@ -415,6 +415,8 @@ def package():
     # The Control Panel: its window is compiled; without a compiler or on another computer the package brings it
     t = tree(src + "/controlpanel", "apps/controlpanel")
     tree(src + "/kxmlgui5", "apps/kxmlgui5")
+    for d in ("yakuake", "konsole"):
+        tree(src + "/" + d, "apps/" + d)
     b.wr("apps/controlpanel/glass", tint + "\n")
     for f in ("main.cpp", "build.sh"):
         os.unlink(t + f)

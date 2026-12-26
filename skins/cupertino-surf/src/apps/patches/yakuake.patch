@@ -19,7 +19,7 @@
      KF6::CoreAddons
 --- a/app/cupertino.cpp
 +++ b/app/cupertino.cpp
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,219 @@
 +/*
 +  SPDX-License-Identifier: GPL-2.0-or-later
 +*/
@@ -37,7 +37,12 @@
 +{
 +bool on()
 +{
-+    return Settings::skin() == QLatin1String("cupertinosurf");
++    return Settings::skin() == QLatin1String("cupertinosurf") || seven();
++}
++
++bool seven()
++{
++    return Settings::skin() == QLatin1String("koroseven");
 +}
 +
 +bool dark()
@@ -77,8 +82,54 @@
 +    painter.fillRect(rect.left(), rect.bottom(), rect.width(), 1, line);
 +}
 +
++// Behind the tabs
++void paintStrip(QPainter &painter, const QRect &rect)
++{
++    if (seven())
++        paintBar(painter, rect, QColor(0xab, 0xd5, 0xfd), QColor(0xa0, 0xcf, 0xfd), QColor(0x5f, 0x7f, 0xa0));
++    else
++        paintBar(painter, rect, tone(178), tone(190), tone(140));
++}
++
++static void paintSevenTab(QPainter &painter, const QRect &rect, const QString &title, bool selected, bool locked, bool closeButton)
++{
++    painter.save();
++    painter.setRenderHint(QPainter::Antialiasing);
++    const QRectF tab = QRectF(rect).adjusted(1.5, 2.5, -.5, selected ? 4 : -1);
++    QLinearGradient fill(0, tab.top(), 0, rect.bottom());
++    fill.setColorAt(0, QColor(255, 255, 255, selected ? 255 : closeButton ? 170 : 110));
++    fill.setColorAt(1, selected ? QColor(0xe6, 0xf0, 0xfa) : QColor(255, 255, 255, closeButton ? 90 : 40));
++    painter.setClipRect(rect);
++    painter.setPen(QPen(selected ? QColor(0x5f, 0x7f, 0xa0) : QColor(0x5f, 0x7f, 0xa0, 150), 1));
++    painter.setBrush(fill);
++    painter.drawRoundedRect(tab, 3, 3);
++
++    const qreal middle = rect.top() + 2 + (rect.height() - 2) / 2.;
++    QIcon::fromTheme(locked ? QStringLiteral("object-locked") : QStringLiteral("utilities-terminal")).paint(&painter, QRect(rect.left() + 8, qRound(middle) - 8, 16, 16));
++    if (selected || closeButton) {
++        const QPointF cross(rect.right() - 12, middle);
++        painter.setPen(QPen(closeButton ? QColor(0xc0, 0x31, 0x1a) : QColor(0x6d, 0x75, 0x80), 1.6, Qt::SolidLine, Qt::RoundCap));
++        painter.drawLine(cross + QPointF(-3, -3), cross + QPointF(3, 3));
++        painter.drawLine(cross + QPointF(3, -3), cross + QPointF(-3, 3));
++    }
++    painter.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
++    painter.setPen(QColor(0x10, 0x1c, 0x2b));
++    const QRect room = rect.adjusted(29, 2, -23, 0);
++    painter.drawText(room, Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(title, Qt::ElideRight, room.width()));
++    painter.restore();
++}
++
 +void paintTitle(QPainter &painter, const QRect &rect, const QString &title, bool active)
 +{
++    if (seven()) {
++        paintBar(painter, rect, QColor(0xab, 0xd5, 0xfd), QColor(0xab, 0xd5, 0xfd), QColor(0xab, 0xd5, 0xfd));
++        painter.setFont(QFontDatabase::systemFont(QFontDatabase::TitleFont));
++        QIcon::fromTheme(QStringLiteral("utilities-terminal")).paint(&painter, QRect(7, rect.center().y() - 7, 16, 16));
++        painter.setPen(active ? QColor(0x10, 0x1c, 0x2b) : QColor(0x50, 0x60, 0x70));
++        const QRect room = rect.adjusted(29, 0, -80, 0);
++        painter.drawText(room, Qt::AlignVCenter | Qt::AlignLeft, painter.fontMetrics().elidedText(title, Qt::ElideMiddle, room.width()));
++        return;
++    }
 +    if (active)
 +        paintBar(painter, rect, tone(234), tone(197), tone(140));
 +    else
@@ -95,6 +146,10 @@
 +
 +void paintTab(QPainter &painter, const QRect &rect, const QString &title, bool selected, bool locked, bool closeButton)
 +{
++    if (seven()) {
++        paintSevenTab(painter, rect, title, selected, locked, closeButton);
++        return;
++    }
 +    const QColor line = tone(140);
 +    if (selected)
 +        paintBar(painter, rect, tone(212), tone(226), line);
@@ -186,11 +241,11 @@
 +#include "moc_cupertino.cpp"
 --- a/app/cupertino.h
 +++ b/app/cupertino.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,60 @@
 +/*
 +  SPDX-License-Identifier: GPL-2.0-or-later
 +  The 2013 Cupertino look: title bar and tabs on top, traffic lights, even tabs.
-+  Only used while the skin "cupertinosurf" is chosen.
++  Only used while the skin "cupertinosurf" is chosen. "koroseven" has the same arrangement in the Windows 7 look.
 +*/
 +#ifndef CUPERTINO_H
 +#define CUPERTINO_H
@@ -204,12 +259,15 @@
 +namespace Cupertino
 +{
 +bool on();
++bool seven();
++constexpr int SevenTab = 210;
 +/// Follow the colour scheme: grays of bars, of writing, and the pictures of the buttons
 +bool dark();
 +QColor tone(int gray);
 +QColor ink(int gray);
 +QString sheet(QString style);
 +void paintBar(QPainter &painter, const QRect &rect, const QColor &top, const QColor &bottom, const QColor &line);
++void paintStrip(QPainter &painter, const QRect &rect);
 +void paintTitle(QPainter &painter, const QRect &rect, const QString &title, bool active);
 +void paintTab(QPainter &painter, const QRect &rect, const QString &title, bool selected, bool locked, bool closeButton);
 +
@@ -254,7 +312,38 @@
  #include "config/appearancesettings.h"
  #include "config/windowsettings.h"
  #include "firstrundialog.h"
-@@ -688,7 +689,7 @@
+@@ -61,6 +62,11 @@
+ 
+ #include "outputorderwatcher.h"
+ 
++#include <KDirWatch>
++#include <QTimer>
++#include <QStandardPaths>
++#include <KSharedConfig>
++
+ MainWindow::MainWindow(QWidget *parent)
+     : KMainWindow(parent, Qt::CustomizeWindowHint | Qt::FramelessWindowHint | Qt::Tool)
+ {
+@@ -128,6 +134,18 @@
+ 
+     applySettings();
+ 
++    // Another desktop skin writes its choice into the settings file: take it over without a restart
++    m_profile = KConfigGroup(KSharedConfig::openConfig(), QStringLiteral("Desktop Entry")).readEntry("DefaultProfile", QString());
++    auto *wait = new QTimer(this);
++    wait->setSingleShot(true);
++    wait->setInterval(700);
++    connect(wait, &QTimer::timeout, this, &MainWindow::followSkin);
++    auto *watch = new KDirWatch(this);
++    watch->addFile(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/yakuakerc"));
++    connect(watch, &KDirWatch::dirty, wait, qOverload<>(&QTimer::start));
++    connect(watch, &KDirWatch::created, wait, qOverload<>(&QTimer::start));
++    connect(watch, &KDirWatch::deleted, wait, qOverload<>(&QTimer::start));
++
+     m_sessionStack->addSession();
+ 
+     if (Settings::firstRun()) {
+@@ -688,7 +706,7 @@
          applyWindowGeometry();
      };
  
@@ -263,7 +352,41 @@
  
          const char *message =
              "You are about to hide the title bar. This will keep you "
-@@ -1047,6 +1048,13 @@
+@@ -963,6 +981,33 @@
+     applyWindowProperties();
+ }
+ 
++void MainWindow::followSkin()
++{
++    const KConfig file(QStringLiteral("yakuakerc"), KConfig::NoGlobals);
++    const KConfigGroup look = file.group(QStringLiteral("Appearance"));
++    const QString skin = look.readEntry("Skin", QStringLiteral("default"));
++    const QString profile = file.group(QStringLiteral("Desktop Entry")).readEntry("DefaultProfile", QString());
++    if (skin == Settings::skin() && profile == m_profile)
++        return;
++    const QString dir = look.readEntry("SkinInstalledWithKns", false) ? QStringLiteral("kns_skins/") : QStringLiteral("skins/");
++    if (QStandardPaths::locate(QStandardPaths::AppDataLocation, dir + skin + QStringLiteral("/title.skin")).isEmpty())
++        return; // still being copied, or gone
++    if (profile != m_profile) {
++        m_profile = profile;
++        Terminal::setProfile(profile);
++        m_sessionStack->followProfile();
++    }
++    Settings::self()->load();
++    applySettings();
++    update();
++    // The panels of the other skin come a little later
++    for (int wait : {0, 3000, 8000, 15000})
++        QTimer::singleShot(wait, this, [this]() {
++            if (isVisible() && !m_animationTimer.isActive())
++                askForRoom();
++        });
++}
++
+ void MainWindow::applySkin()
+ {
+     bool gotSkin = m_skin->load(Settings::skin(), Settings::skinInstalledWithKns());
+@@ -1047,6 +1092,13 @@
      if (!isVisible())
          m_titleBar->updateMask();
  
@@ -277,7 +400,7 @@
      if (Settings::frames() > 0)
          m_animationStepSize = maxHeight / Settings::frames();
      else
-@@ -1068,6 +1076,33 @@
+@@ -1068,6 +1120,33 @@
      updateMask();
  }
  
@@ -311,7 +434,7 @@
  void MainWindow::setScreen(QAction *action)
  {
      Settings::setScreen(action->data().toInt());
-@@ -1134,6 +1169,11 @@
+@@ -1134,6 +1213,11 @@
  
  void MainWindow::updateMask()
  {
@@ -323,7 +446,7 @@
      QRegion region = m_titleBar->mask();
  
      region.translate(0, m_titleBar->y());
-@@ -1225,6 +1265,13 @@
+@@ -1225,6 +1309,13 @@
          });
      }
  
@@ -337,7 +460,55 @@
      KMainWindow::changeEvent(event);
  }
  
-@@ -1310,7 +1357,7 @@
+@@ -1233,24 +1324,32 @@
+     return false;
+ }
+ 
++// The room that the panels leave. Plasma answers later
++void MainWindow::askForRoom()
++{
++    if (!m_isWayland || m_outputOrderWatcher->outputOrder().size() <= getScreen())
++        return;
++    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
++                                                  QStringLiteral("/StrutManager"),
++                                                  QStringLiteral("org.kde.PlasmaShell.StrutManager"),
++                                                  QStringLiteral("availableScreenRect"));
++    const QString screenName = m_outputOrderWatcher->outputOrder().at(getScreen());
++    message.setArguments({screenName});
++    QDBusPendingCall call = QDBusConnection::sessionBus().asyncCall(message);
++    QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(call, this);
++
++    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [=, this]() {
++        QDBusPendingReply<QRect> reply = *watcher;
++        m_availableScreenRect = reply.isValid() ? reply.value() : QRect();
++        setWindowGeometry(Settings::width(), Settings::height(), Settings::position());
++        watcher->deleteLater();
++    });
++}
++
+ void MainWindow::toggleWindowState()
+ {
+     if (m_isWayland) {
+-        auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.plasmashell"),
+-                                                      QStringLiteral("/StrutManager"),
+-                                                      QStringLiteral("org.kde.PlasmaShell.StrutManager"),
+-                                                      QStringLiteral("availableScreenRect"));
+-        const QString screenName = m_outputOrderWatcher->outputOrder().at(getScreen());
+-        message.setArguments({screenName});
+-        QDBusPendingCall call = QDBusConnection::sessionBus().asyncCall(message);
+-        QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(call, this);
+-
+-        QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this, [=, this]() {
+-            QDBusPendingReply<QRect> reply = *watcher;
+-            m_availableScreenRect = reply.isValid() ? reply.value() : QRect();
+-            setWindowGeometry(Settings::width(), Settings::height(), Settings::position());
+-            watcher->deleteLater();
+-        });
++        askForRoom();
+ 
+         _toggleWindowState();
+     } else {
+@@ -1310,7 +1409,7 @@
          kwinAssistToggleWindowState(visible);
      else
  #endif
@@ -348,7 +519,16 @@
          if (visible) {
 --- a/app/mainwindow.h
 +++ b/app/mainwindow.h
-@@ -172,6 +172,7 @@
+@@ -100,6 +100,8 @@
+ private Q_SLOTS:
+     void applySettings();
+     void applySkin();
++    void followSkin();
++    void askForRoom();
+     void applyWindowProperties();
+ 
+     void applyWindowGeometry();
+@@ -172,6 +174,7 @@
      int getScreen();
      QRect getScreenGeometry();
      QRect getDesktopGeometry();
@@ -356,14 +536,61 @@
      QScreen *findScreenByName(const QString &screenName);
  
      // get a better value from plasmashell through dbus in wayland case
-@@ -189,6 +190,7 @@
+@@ -189,6 +192,8 @@
  
      Skin *m_skin = nullptr;
      TitleBar *m_titleBar = nullptr;
++    QString m_profile;
 +    QWidget *m_grip = nullptr;
      TabBar *m_tabBar = nullptr;
      SessionStack *m_sessionStack = nullptr;
  
+--- a/app/session.cpp
++++ b/app/session.cpp
+@@ -626,4 +626,10 @@
+     });
+ }
+ 
++void Session::followProfile()
++{
++    for (auto &[id, terminal] : m_terminals)
++        terminal->followProfile();
++}
++
+ #include "moc_session.cpp"
+--- a/app/session.h
++++ b/app/session.h
+@@ -91,6 +91,7 @@
+     bool hasTerminalsWithMonitorSilenceDisabled();
+ 
+     bool wantsBlur() const;
++    void followProfile();
+ 
+ public Q_SLOTS:
+     void closeTerminal(int terminalId = -1);
+--- a/app/sessionstack.cpp
++++ b/app/sessionstack.cpp
+@@ -779,4 +779,10 @@
+     });
+ }
+ 
++void SessionStack::followProfile()
++{
++    for (Session *session : std::as_const(m_sessions))
++        session->followProfile();
++}
++
+ #include "moc_sessionstack.cpp"
+--- a/app/sessionstack.h
++++ b/app/sessionstack.h
+@@ -39,6 +39,7 @@
+     QList<KActionCollection *> getPartActionCollections();
+ 
+     bool wantsBlur() const;
++    void followProfile();
+ 
+ public Q_SLOTS:
+     int addSessionImpl(Session::SessionType type = Session::Single);
 --- a/app/tabbar.cpp
 +++ b/app/tabbar.cpp
 @@ -6,6 +6,7 @@
@@ -410,15 +637,18 @@
      moveNewTabButton();
      m_closeTabButton->move(width() - m_skin->tabBarCloseTabButtonPosition().x(), m_skin->tabBarCloseTabButtonPosition().y());
      repaint();
-@@ -374,6 +386,16 @@
+@@ -374,6 +386,19 @@
  
  void TabBar::moveNewTabButton()
  {
 +    if (Cupertino::on()) {
 +        const bool gear = !Settings::showTitleBar();
 +        m_gearButton->setVisible(gear);
-+        m_gearButton->move(width() - m_gearButton->width() - 2, 0);
-+        m_newTabButton->move(gear ? m_gearButton->x() - m_newTabButton->width() - 2 : width() - m_newTabButton->width(), 0);
++        m_gearButton->move(width() - m_gearButton->width() - 2, (height() - m_gearButton->height()) / 2);
++        int x = gear ? m_gearButton->x() - m_newTabButton->width() - 2 : width() - m_newTabButton->width();
++        if (Cupertino::seven()) // right after the last tab
++            x = qMin(x, int(m_tabs.count()) * Cupertino::SevenTab + 3);
++        m_newTabButton->move(x, (height() - m_newTabButton->height()) / 2);
 +        return;
 +    }
 +
@@ -427,12 +657,14 @@
      int newTabButtonX = m_skin->tabBarNewTabButtonPosition().x();
      if (m_skin->tabBarNewTabButtonIsAtEndOfTabs() && !m_tabWidths.isEmpty()) {
          newTabButtonX += m_tabWidths.last();
-@@ -384,9 +406,27 @@
+@@ -384,9 +409,29 @@
  void TabBar::paintEvent(QPaintEvent *)
  {
      QPainter painter(this);
 +    if (Cupertino::on()) {
-+        Cupertino::paintBar(painter, rect(), Cupertino::tone(178), Cupertino::tone(190), Cupertino::tone(140));
++        Cupertino::paintStrip(painter, rect());
++        if (Cupertino::seven())
++            moveNewTabButton();
 +        m_tabWidths.clear();
 +        const int room = m_newTabButton->x();
 +        for (int index = 0; index < m_tabs.count(); ++index) {
@@ -456,7 +688,7 @@
      int y = m_skin->tabBarPosition().y();
      m_tabWidths.clear();
  
-@@ -407,7 +447,7 @@
+@@ -407,7 +452,7 @@
      QRegion backgroundClipRegion(rect());
      backgroundClipRegion = backgroundClipRegion.subtracted(m_newTabButton->geometry());
      backgroundClipRegion = backgroundClipRegion.subtracted(m_closeTabButton->geometry());
@@ -465,7 +697,7 @@
      backgroundClipRegion = backgroundClipRegion.subtracted(tabsRect);
      painter.setClipRegion(backgroundClipRegion);
  
-@@ -430,8 +470,31 @@
+@@ -430,8 +475,31 @@
      }
  }
  
@@ -482,7 +714,7 @@
 +    if (index == -1)
 +        return -1;
 +    const int start = index ? m_tabWidths.at(index - 1) : 0;
-+    return pos.x() - start < 22 ? index : -1;
++    return (Cupertino::seven() ? m_tabWidths.at(index) - pos.x() : pos.x() - start) < 22 ? index : -1;
 +}
 +
  int TabBar::drawTab(int x, int y, int index, QPainter &painter)
@@ -497,7 +729,7 @@
      QString title;
      int sessionId;
      bool selected;
-@@ -512,7 +575,7 @@
+@@ -512,7 +580,7 @@
  int TabBar::tabAt(int x)
  {
      for (int index = 0; index < m_tabWidths.count(); ++index) {
@@ -506,7 +738,7 @@
              return index;
      }
  
-@@ -540,7 +603,7 @@
+@@ -540,7 +608,7 @@
      if (QWhatsThis::inWhatsThisMode())
          return;
  
@@ -515,7 +747,7 @@
          return;
  
      int index = tabAt(event->position().x());
-@@ -548,6 +611,10 @@
+@@ -548,6 +616,10 @@
      if (index == -1)
          return;
  
@@ -526,7 +758,7 @@
      if (event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton) {
          m_startPos = event->pos();
          if (index != m_tabs.indexOf(m_selectedSessionId) || event->button() == Qt::MiddleButton) {
-@@ -565,11 +632,19 @@
+@@ -565,11 +637,19 @@
      if (QWhatsThis::inWhatsThisMode())
          return;
  
@@ -547,7 +779,7 @@
      if (m_mousePressed && m_mousePressedIndex == index) {
          if (event->button() == Qt::LeftButton && index != m_tabs.indexOf(m_selectedSessionId))
              Q_EMIT tabSelected(m_tabs.at(index));
-@@ -588,6 +663,11 @@
+@@ -588,6 +668,11 @@
  
  void TabBar::mouseMoveEvent(QMouseEvent *event)
  {
@@ -559,7 +791,7 @@
      if (!m_startPos.isNull() && ((event->buttons() & Qt::LeftButton) || (event->buttons() & Qt::MiddleButton))) {
          int distance = (event->pos() - m_startPos).manhattanLength();
  
-@@ -621,7 +701,7 @@
+@@ -621,7 +706,7 @@
  {
      TabBar *eventSource = qobject_cast<TabBar *>(event->source());
  
@@ -568,7 +800,7 @@
          int index = dropIndex(event->position().toPoint());
  
          if (index == -1)
-@@ -653,7 +733,7 @@
+@@ -653,7 +738,7 @@
  
      int x = event->position().toPoint().x();
  
@@ -577,7 +809,7 @@
          event->ignore();
      else {
          int targetIndex = dropIndex(event->position().toPoint());
-@@ -701,6 +781,9 @@
+@@ -701,6 +786,9 @@
  void TabBar::leaveEvent(QEvent *event)
  {
      m_mousePressed = false;
@@ -587,7 +819,7 @@
      drawDropIndicator(-1);
      event->ignore();
  
-@@ -754,7 +837,7 @@
+@@ -754,7 +842,7 @@
      m_renamingSessionId = sessionId;
  
      int index = m_tabs.indexOf(sessionId);
@@ -596,7 +828,7 @@
      int y = m_skin->tabBarPosition().y();
      int width = m_tabWidths.at(index) - x;
  
-@@ -943,7 +1026,7 @@
+@@ -943,7 +1031,7 @@
      m_startPos.setX(0);
      m_startPos.setY(0);
  
@@ -605,7 +837,7 @@
      int tabWidth = m_tabWidths.at(index) - x;
  
      QPixmap tab(tabWidth, height());
-@@ -995,7 +1078,7 @@
+@@ -995,7 +1083,7 @@
      else
          temp_index = index;
  
@@ -614,7 +846,7 @@
      int tabWidth = m_tabWidths.at(temp_index) - x;
      int y = m_skin->tabBarPosition().y();
  
-@@ -1021,7 +1104,7 @@
+@@ -1021,7 +1109,7 @@
      if (index < 0)
          return index;
  
@@ -661,6 +893,85 @@
  
      int m_selectedSessionId;
  
+--- a/app/terminal.cpp
++++ b/app/terminal.cpp
+@@ -19,11 +19,13 @@
+ #include <QApplication>
+ #include <QHBoxLayout>
+ #include <QLabel>
++#include <QStandardPaths>
+ #include <QWidget>
+ 
+ #include <QKeyEvent>
+ 
+ int Terminal::m_availableTerminalId = 0;
++QString Terminal::s_profile;
+ 
+ Terminal::Terminal(const QString &workingDir, QWidget *parent)
+     : QObject(nullptr)
+@@ -85,7 +87,7 @@
+         m_terminalInterface->showShellInDir(workingDir);
+     }
+ 
+-    QMetaObject::invokeMethod(m_part, "isBlurEnabled", Qt::DirectConnection, Q_RETURN_ARG(bool, m_wantsBlur));
++    useProfile();
+ 
+     // Remove shortcut from close action because it conflicts with the shortcut from out own close action
+     // https://bugs.kde.org/show_bug.cgi?id=319172
+@@ -98,6 +100,28 @@
+     }
+ }
+ 
++void Terminal::setProfile(const QString &file)
++{
++    s_profile = file.isEmpty() ? QStringLiteral("FALLBACK/") : file; // Konsole's name for the built-in one
++}
++
++void Terminal::useProfile()
++{
++    // Konsole reads the default profile once per program, so after a change it has to be told
++    if (s_profile == QLatin1String("FALLBACK/") || !QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("konsole/") + s_profile, QStandardPaths::LocateFile).isEmpty()) {
++        if (!s_profile.isEmpty())
++            m_terminalInterface->setCurrentProfile(s_profile);
++    }
++    m_profileName = m_terminalInterface->currentProfileName();
++    QMetaObject::invokeMethod(m_part, "isBlurEnabled", Qt::DirectConnection, Q_RETURN_ARG(bool, m_wantsBlur));
++}
++
++void Terminal::followProfile()
++{
++    if (m_part && m_terminalInterface && m_terminalInterface->currentProfileName() == m_profileName)
++        useProfile();
++}
++
+ Terminal::~Terminal()
+ {
+     m_destroying = true;
+--- a/app/terminal.h
++++ b/app/terminal.h
+@@ -85,6 +85,11 @@
+ 
+     KActionCollection *actionCollection();
+ 
++    /// Show the profile that became the default one, unless another was chosen for this terminal
++    void followProfile();
++    /// The profile file for terminals from now on
++    static void setProfile(const QString &file);
++
+     bool wantsBlur() const
+     {
+         return m_wantsBlur;
+@@ -107,6 +112,10 @@
+     void activityDetected();
+ 
+ private:
++    void useProfile();
++    QString m_profileName;
++    static QString s_profile;
++
+     void disableOffendingPartActions();
+ 
+     void displayKPartLoadError();
 --- a/app/titlebar.cpp
 +++ b/app/titlebar.cpp
 @@ -6,9 +6,11 @@
@@ -703,7 +1014,7 @@
 +    m_menuButton->setStyleSheet(Cupertino::sheet(m_skin->titleBarMenuButtonStyleSheet()));
      m_quitButton->setStyleSheet(m_skin->titleBarQuitButtonStyleSheet());
  
-+    const bool cupertino = Cupertino::on();
++    const bool cupertino = Cupertino::on() && !Cupertino::seven();
 +    m_quitButton->setVisible(!cupertino);
 +    for (int i = 0; i < m_lights.count(); ++i) {
 +        m_lights.at(i)->move(7 + i * 20, 3);

@@ -2,6 +2,8 @@
 # blur.sh 0-15|default|show : how strongly everything see-through blurs what is behind it. 0 turns blur off
 set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/common.sh"
+# The Windows 7 skin has its own copy of this, starts from KWin's normal strength and keeps its own choice
+case $(readlink -f "$0") in */koroui-seven/*) BLUR=8; STATE=${STATE%/*}/koroui-seven;; esac
 level() {
   if [ "$(kreadconfig6 --file kwinrc --group Plugins --key blurEnabled --default true)" = true ]; then kreadconfig6 --file kwinrc --group Effect-blur --key BlurStrength --default "$BLUR"; else echo 0; fi
 }

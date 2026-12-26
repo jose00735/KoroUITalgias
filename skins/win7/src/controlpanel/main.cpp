@@ -1,5 +1,5 @@
 // Control Panel: one window for all of KDE's settings pages, with an address bar, Back and Forward like in Windows 7.
-//   koroui-control-panel [--qml FOLDER] [PAGE]     PAGE is a settings page such as kcm_mouse
+//   koroui-control-panel [--qml FOLDER] [PAGE]     PAGE is a settings page such as kcm_mouse, or blur
 #include <KCModule>
 #include <KCModuleLoader>
 #include <KPluginMetaData>
@@ -36,6 +36,9 @@ static KPluginMetaData findPage(const QString &id)
     return {};
 }
 
+// The one page that is not KDE's: Blur.qml
+static bool isOwn(const QString &id) { return id == QLatin1String("blur"); }
+
 class Panel : public QWidget
 {
     Q_OBJECT
@@ -52,6 +55,7 @@ class Panel : public QWidget
     Q_PROPERTY(bool front READ isActiveWindow NOTIFY fronted)
 public:
     Panel(const QString &folder, const QString &first)
+        : m_folder(folder)
     {
         setWindowTitle(QStringLiteral("Control Panel"));
         setWindowIcon(QIcon::fromTheme(QStringLiteral("preferences-system")));
@@ -99,7 +103,7 @@ public:
     Q_INVOKABLE void run(const QString &what)
     {
         if (what.startsWith(QLatin1Char('!'))) { QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), what.mid(1)}); return; }
-        if (findPage(what).isValid()) go({m_home.value(what, category()), what, false});
+        if (isOwn(what) || findPage(what).isValid()) go({m_home.value(what, category()), what, false});
     }
 Q_SIGNALS:
     void moved();
@@ -143,7 +147,7 @@ private:
         QList<QVariantList> items;
         QStringList hidden; for (const auto &h : all[QStringLiteral("hidden")].toArray()) hidden << h.toString();
         const QJsonArray categories = all[QStringLiteral("categories")].toArray();
-        auto works = [](const QString &go) { return go.startsWith(QLatin1Char('!')) || findPage(go).isValid(); };
+        auto works = [](const QString &go) { return go.startsWith(QLatin1Char('!')) || isOwn(go) || findPage(go).isValid(); };
         for (const auto &value : categories) {
             QVariantList mine;
             for (const auto &entry : value[QStringLiteral("items")].toArray()) {
@@ -199,7 +203,9 @@ private:
         m_icons = m_trail[m_at].icons;
         if (!first) setSearch({});
         delete m_frame; m_frame = nullptr; m_module = nullptr;
-        if (!page().isEmpty()) {
+        if (isOwn(page())) {
+            m_frame = view(m_folder + QStringLiteral("/Blur.qml")); m_place->addWidget(m_frame); m_buttons->hide(); // works at once, so nothing to apply
+        } else if (!page().isEmpty()) {
             m_frame = new QWidget; auto *box = new QVBoxLayout(m_frame); box->setContentsMargins(0, 0, 0, 0);
             m_module = KCModuleLoader::loadModule(findPage(page()), m_frame);
             QWidget *w = m_module->widget();
@@ -220,6 +226,7 @@ private:
         Q_EMIT moved();
     }
 
+    QString m_folder;
     QQmlEngine m_engine;
     QVariantList m_categories, m_all;
     QHash<QString, QString> m_names;

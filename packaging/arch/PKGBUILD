@@ -1,7 +1,7 @@
 # Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
 # With the skins in it, it contains artwork of Apple, and of Microsoft if you gave it your Windows 7 disk: for your own computers only, do not publish the package.
 pkgname=korouitalgias
-pkgver=1.2.2
+pkgver=1.2.3
 pkgrel=1
 pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
 arch=(x86_64)

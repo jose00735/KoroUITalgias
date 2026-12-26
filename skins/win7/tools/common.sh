@@ -12,7 +12,7 @@ apply_feel() {
   mkdir -p "$HOME/.icons"; ln -sfn "$DATA/icons/${ID}Pointer" "$HOME/.icons/${ID}Pointer"
   plasma-apply-cursortheme "${ID}Pointer" >/dev/null 2>&1 || kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme "${ID}Pointer"
   p() { kwriteconfig6 --file kwinrc --group Plugins --type bool --key "$1Enabled" "$2"; }
-  p magiclamp false; p squash true; p blur true; p slide true; p cupertinosurf_cube false; p koroseven_glass true
+  p magiclamp false; p squash true; [ -f "$STATE/blur" ] || p blur true; p slide true; p cupertinosurf_cube false; p koroseven_glass true
   kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "$ID"
   reload_kwin; sync_effects
 }
@@ -29,11 +29,16 @@ apply_apps() {
   local f d=$DATA/koroui-seven/controlpanel
   while IFS= read -r f; do put "$here/dist/extras/$f" "$f"; done < <(cd "$here/dist/extras" && find . -type f -printf '%P\n')
   for f in "$here"/dist/apps/controlpanel/*; do case $f in *.desktop) ;; *) put "$f" "koroui-seven/controlpanel/$(basename "$f")";; esac; done
+  put "$mac/tools/blur.sh" koroui-seven/blur.sh; put "$mac/tools/common.sh" koroui-seven/common.sh; chmod +x "$DATA/koroui-seven/blur.sh"
   chmod +x "$d/run.sh"; [ ! -f "$d/koroui-control-panel" ] || chmod +x "$d/koroui-control-panel"
   put "$here/dist/apps/controlpanel/org.koroui.seven.controlpanel.desktop" applications/org.koroui.seven.controlpanel.desktop
   sed -i "s#@DIR@#$d#" "$DATA/applications/org.koroui.seven.controlpanel.desktop"
   busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
   for f in "$here"/dist/apps/kxmlgui5/*/*; do put "$f" "kxmlgui5/$(basename "$(dirname "$f")")/$(basename "$f")"; done
+  # Yakuake: tabs on glass over a Command Prompt. The skin's name comes last, a running Yakuake then finds everything in place
+  while IFS= read -r f; do put "$here/dist/apps/$f" "$f"; done < <(cd "$here/dist/apps" && find konsole yakuake -type f)
+  setk yakuakerc Window ShowTitleBar false bool; setk yakuakerc "Desktop Entry" DefaultProfile KoroSevenPrompt.profile
+  setk yakuakerc Appearance SkinInstalledWithKns false bool; setk yakuakerc Appearance Skin koroseven
   setk kdeglobals Sounds Theme "$ID"
   setk kdeglobals "Toolbar style" ToolButtonStyle TextBesideIcon; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars TextBesideIcon
   setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
