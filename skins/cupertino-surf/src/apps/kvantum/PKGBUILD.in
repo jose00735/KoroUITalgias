@@ -1,0 +1,26 @@
+# Kvantum (Qt 6) with src/apps/patches/kvantum.patch: menus are blurred from the moment they open on Wayland.
+# tools/apps.sh fills in the @...@ values; the source checksum is the one in Arch's own recipe.
+pkgname=kvantum
+pkgver=@VER@
+pkgrel=@REL@.77
+pkgdesc='SVG-based theme engine for Qt6 (including config tool and extra themes)'
+arch=(x86_64)
+url='https://github.com/tsujan/Kvantum'
+license=(GPL-3.0-or-later)
+depends=(glibc libgcc libstdc++ libx11 kwindowsystem qt6-base qt6-svg)
+makedepends=(cmake ninja qt6-tools)
+optdepends=('kvantum-qt5: Qt5 style')
+options=(!debug)
+source=(kvantum.tar kvantum.patch)
+noextract=(kvantum.tar)
+sha256sums=('@SUM@' SKIP)
+
+prepare() {
+  rm -rf src-kvantum; mkdir src-kvantum; tar -C src-kvantum -xf kvantum.tar
+  patch -d src-kvantum -Np1 -i "$srcdir/kvantum.patch"
+}
+build() {
+  cmake -G Ninja -B build -S src-kvantum/Kvantum -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+package() { DESTDIR="$pkgdir" cmake --install build; }

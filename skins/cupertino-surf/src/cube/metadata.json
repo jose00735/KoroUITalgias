@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Virtual Desktop Switching Animation",
+        "Description": "Turn a cube when switching desktops, in front of the wallpaper",
+        "EnabledByDefault": false,
+        "Id": "cupertinosurf_cube",
+        "License": "GPL",
+        "Name": "Cupertino Surf Cube"
+    },
+    "X-KDE-Ordering": 50,
+    "X-KWin-Exclusive-Category": "desktop-animations",
+    "X-Plasma-API": "declarativescript"
+}

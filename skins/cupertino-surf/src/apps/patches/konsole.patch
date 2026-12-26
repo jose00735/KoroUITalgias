@@ -1,0 +1,26 @@
+--- a/src/MainWindow.cpp
++++ b/src/MainWindow.cpp
+@@ -323,6 +323,10 @@
+     connect(controller, &Konsole::SessionController::iconChanged, this, &Konsole::MainWindow::updateWindowIcon);
+     connect(controller, &Konsole::SessionController::progressChanged, this, &Konsole::MainWindow::updateProgress);
+ 
++    if (auto view = controller->view()) {
++        connect(view, &Konsole::TerminalDisplay::changedContentSizeSignal, this, &Konsole::MainWindow::updateWindowCaption, Qt::UniqueConnection);
++    }
++
+     // to prevent shortcuts conflict
+     if (auto hamburgerMenu = _hamburgerMenu->menu()) {
+         hamburgerMenu->clear();
+@@ -378,6 +382,12 @@
+         }
+     }
+ 
++    // Cupertino Surf: "folder — program — 80×24" like Terminal
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf") && _pluggedController->view()) {
++        QGuiApplication::setApplicationDisplayName(QString());
++        caption += QStringLiteral(" — %1×%2").arg(_pluggedController->view()->columns()).arg(_pluggedController->view()->lines());
++    }
++
+     setCaption(caption);
+ }
+ 

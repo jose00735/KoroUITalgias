@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="konsole" version="1">
+    <ToolBar name="mainToolBar" noMerge="1">
+        <text>Main Toolbar</text>
+        <Action name="new-tab"/>
+        <Action name="new-window"/>
+        <Action name="split-view"/>
+    </ToolBar>
+</gui>

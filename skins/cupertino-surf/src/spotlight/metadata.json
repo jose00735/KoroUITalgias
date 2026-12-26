@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Category": "Application Launchers",
+        "Description": "Search apps, files, settings and more from the menu bar",
+        "Icon": "cupertino-spotlight",
+        "Id": "org.cupertinosurf.spotlight",
+        "License": "GPL-2.0-or-later",
+        "Name": "Cupertino Surf Spotlight",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

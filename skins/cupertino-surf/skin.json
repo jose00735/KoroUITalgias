@@ -1,0 +1,104 @@
+{
+  "id": "cupertino-surf",
+  "name": "Cupertino Surf",
+  "subtitle": "Mac OS X Mavericks, 2013",
+  "status": "ready",
+  "colors": [
+    "#2b6cb0",
+    "#0f2747"
+  ],
+  "variants": [
+    {
+      "id": "light",
+      "name": "Light"
+    },
+    {
+      "id": "dark",
+      "name": "Dark"
+    }
+  ],
+  "parts": [
+    {
+      "id": "desktop",
+      "name": "Desktop",
+      "text": "Menu bar with the Apple menu on top, dock with magnification below"
+    },
+    {
+      "id": "files",
+      "name": "Files",
+      "text": "Dolphin like Finder, with a see-through sidebar and quick video previews",
+      "system": true
+    },
+    {
+      "id": "menus",
+      "name": "Menus",
+      "text": "See-through and blurred, as strong as you set it"
+    },
+    {
+      "id": "launchpad",
+      "name": "Launchpad",
+      "text": "All apps on one screen, with folders"
+    },
+    {
+      "id": "spotlight",
+      "name": "Spotlight",
+      "text": "Search with Command + Space"
+    },
+    {
+      "id": "preferences",
+      "name": "System Preferences",
+      "text": "The rows of icons, with light and dark on top"
+    },
+    {
+      "id": "settings",
+      "name": "System Settings",
+      "text": "See-through sidebar and the same buttons and switches",
+      "system": true
+    },
+    {
+      "id": "terminal",
+      "name": "Terminal",
+      "text": "Konsole and the drop-down Yakuake",
+      "system": true
+    },
+    {
+      "id": "pictures",
+      "name": "Pictures",
+      "text": "Gwenview like Preview",
+      "system": true
+    },
+    {
+      "id": "video",
+      "name": "Video",
+      "text": "VLC with the picture filling the window",
+      "system": true
+    },
+    {
+      "id": "volume",
+      "name": "Volume and brightness",
+      "text": "The square with sixteen blocks"
+    },
+    {
+      "id": "icons",
+      "name": "Icons and pointer",
+      "text": "Folders, files, apps and the black pointer"
+    },
+    {
+      "id": "logout",
+      "name": "Shut down",
+      "text": "The dialog that counts down from 60"
+    },
+    {
+      "id": "lock",
+      "name": "Lock screen",
+      "text": "Dark linen with your picture",
+      "system": true
+    },
+    {
+      "id": "login",
+      "name": "Login screen",
+      "text": "The same dark linen, before you log in",
+      "system": true
+    }
+  ]
+}

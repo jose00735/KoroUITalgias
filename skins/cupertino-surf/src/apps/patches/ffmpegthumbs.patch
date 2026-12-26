@@ -1,0 +1,361 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -49,6 +49,7 @@
+ 
+ target_sources(ffmpegthumbs PRIVATE
+   ffmpegthumbnailer.cpp
++  fastframe.cpp
+   ffmpegthumbnailer/filmstripfilter.cpp
+   ffmpegthumbnailer/moviedecoder.cpp
+   ffmpegthumbnailer/imagewriter.cpp
+--- a/fastframe.cpp
++++ b/fastframe.cpp
+@@ -0,0 +1,185 @@
++// Cupertino Surf: one picture of a video with as little reading from disk as possible.
++// The file is opened once, only its index is read, and then a single key frame is fetched and decoded.
++#include "fastframe.h"
++
++#include <QFile>
++#include <QTransform>
++
++#include <memory>
++
++extern "C" {
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libavutil/display.h>
++#include <libswscale/swscale.h>
++}
++
++namespace
++{
++struct Free {
++    void operator()(AVFormatContext *p) const { avformat_close_input(&p); }
++    void operator()(AVCodecContext *p) const { avcodec_free_context(&p); }
++    void operator()(AVPacket *p) const { av_packet_free(&p); }
++    void operator()(AVFrame *p) const { av_frame_free(&p); }
++    void operator()(SwsContext *p) const { sws_freeContext(p); }
++};
++template<typename T>
++using Owned = std::unique_ptr<T, Free>;
++
++QImage cover(const AVFormatContext *file)
++{
++    const AVPacket *best = nullptr;
++    int bestRank = -1;
++    for (unsigned i = 0; i < file->nb_streams; i++) {
++        const AVStream *s = file->streams[i];
++        if (!(s->disposition & AV_DISPOSITION_ATTACHED_PIC) || s->attached_pic.size <= 0) {
++            continue;
++        }
++        const AVDictionaryEntry *name = av_dict_get(s->metadata, "filename", nullptr, 0);
++        const QByteArray base = name ? QByteArray(name->value).split('.').first() : QByteArray();
++        // Matroska's own names, the wide ones first; otherwise the biggest
++        const int rank = base == "cover_land" ? INT_MAX : base == "small_cover_land" ? INT_MAX - 1 : base == "cover" ? INT_MAX - 2 : base == "small_cover" ? INT_MAX - 3 : s->attached_pic.size;
++        if (rank > bestRank) {
++            bestRank = rank;
++            best = &s->attached_pic;
++        }
++    }
++    return best ? QImage::fromData(best->data, best->size) : QImage();
++}
++
++QImage scaled(const AVFrame *frame, const AVStream *stream, int size)
++{
++    double w = frame->width, h = frame->height;
++    AVRational pixel = frame->sample_aspect_ratio.num > 0 ? frame->sample_aspect_ratio : stream->codecpar->sample_aspect_ratio;
++    if (pixel.num > 0 && pixel.den > 0) {
++        w = w * pixel.num / pixel.den;
++    }
++    const double k = size / qMax(w, h);
++    const int tw = qMax(1, qRound(w * k)), th = qMax(1, qRound(h * k));
++    Owned<SwsContext> scale(sws_getContext(frame->width, frame->height, AVPixelFormat(frame->format), tw, th, AV_PIX_FMT_RGB32, SWS_AREA, nullptr, nullptr, nullptr));
++    QImage image(tw, th, QImage::Format_RGB32);
++    if (!scale || image.isNull()) {
++        return QImage();
++    }
++    uint8_t *to[4] = {image.bits(), nullptr, nullptr, nullptr};
++    const int lines[4] = {int(image.bytesPerLine()), 0, 0, 0};
++    if (sws_scale(scale.get(), frame->data, frame->linesize, 0, frame->height, to, lines) <= 0) {
++        return QImage();
++    }
++    for (int i = 0; i < stream->codecpar->nb_coded_side_data; i++) {
++        const AVPacketSideData &data = stream->codecpar->coded_side_data[i];
++        if (data.type == AV_PKT_DATA_DISPLAYMATRIX && data.size >= 9 * sizeof(int32_t)) {
++            const double turn = av_display_rotation_get(reinterpret_cast<const int32_t *>(data.data));
++            if (!qIsNaN(turn) && qRound(turn) % 360 != 0) {
++                image = image.transformed(QTransform().rotate(-turn));
++            }
++        }
++    }
++    return image;
++}
++
++// Black, white or otherwise empty pictures say nothing about a video
++bool empty(const QImage &image)
++{
++    int low = 255, high = 0;
++    for (int y = 1; y < 16; y++) {
++        for (int x = 1; x < 16; x++) {
++            const int v = qGray(image.pixel(image.width() * x / 16, image.height() * y / 16));
++            low = qMin(low, v);
++            high = qMax(high, v);
++        }
++    }
++    return high - low < 24;
++}
++
++// The key frame before this moment. `thorough` is for files whose index lacks what the decoder needs
++QImage keyFrame(AVFormatContext *file, AVStream *stream, AVCodecContext *decoder, int size, double part, bool thorough)
++{
++    const int64_t length = stream->duration > 0 ? stream->duration : file->duration > 0 ? av_rescale_q(file->duration, AV_TIME_BASE_Q, stream->time_base) : 0;
++    const int64_t start = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
++    if (length > 0 && av_seek_frame(file, stream->index, start + int64_t(length * part), AVSEEK_FLAG_BACKWARD) < 0) {
++        av_seek_frame(file, stream->index, start, AVSEEK_FLAG_BACKWARD);
++    }
++    avcodec_flush_buffers(decoder);
++    Owned<AVPacket> packet(av_packet_alloc());
++    Owned<AVFrame> frame(av_frame_alloc());
++    int tries = thorough ? 300 : 3;
++    for (int reads = 0; tries > 0 && reads < 4000 && av_read_frame(file, packet.get()) >= 0; reads++) {
++        const bool ours = packet->stream_index == stream->index && (thorough || packet->flags & AV_PKT_FLAG_KEY);
++        if (ours) {
++            tries--;
++            const bool sent = avcodec_send_packet(decoder, packet.get()) >= 0;
++            if (!thorough) {
++                // Nothing follows, so the decoder hands out this frame without waiting for more
++                avcodec_send_packet(decoder, nullptr);
++            }
++            if (sent && avcodec_receive_frame(decoder, frame.get()) >= 0) {
++                return scaled(frame.get(), stream, size);
++            }
++            if (!thorough) {
++                avcodec_flush_buffers(decoder);
++            }
++        }
++        av_packet_unref(packet.get());
++    }
++    return QImage();
++}
++}
++
++FastFrame fastFrame(const QString &path, int size, int index, const QList<int> &percentages)
++{
++    FastFrame result;
++    AVFormatContext *opened = nullptr;
++    if (avformat_open_input(&opened, QFile::encodeName(path).constData(), nullptr, nullptr) < 0) {
++        return result;
++    }
++    Owned<AVFormatContext> file(opened);
++
++    const QImage own = cover(opened);
++    result.hasCover = !own.isNull();
++    if (result.hasCover) {
++        if (index == 0) {
++            result.image = own.width() > size || own.height() > size ? own.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation) : own;
++            return result;
++        }
++        index--;
++    }
++    const double part = (percentages.isEmpty() ? 20 : percentages[index % percentages.size()]) / 100.;
++
++    for (const bool thorough : {false, true}) {
++        // Reading ahead to find out more about the streams is the slowest part; most files say it all in their index
++        if (thorough && avformat_find_stream_info(opened, nullptr) < 0) {
++            break;
++        }
++        const AVCodec *codec = nullptr;
++        const int number = av_find_best_stream(opened, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
++        if (number < 0 || !codec) {
++            continue;
++        }
++        AVStream *stream = opened->streams[number];
++        for (unsigned i = 0; i < opened->nb_streams; i++) {
++            opened->streams[i]->discard = int(i) != number ? AVDISCARD_ALL : thorough ? AVDISCARD_DEFAULT : AVDISCARD_NONKEY;
++        }
++        Owned<AVCodecContext> decoder(avcodec_alloc_context3(codec));
++        if (!decoder || avcodec_parameters_to_context(decoder.get(), stream->codecpar) < 0) {
++            continue;
++        }
++        decoder->thread_count = 4;
++        decoder->thread_type = FF_THREAD_SLICE;
++        decoder->skip_loop_filter = AVDISCARD_ALL;
++        if (avcodec_open2(decoder.get(), codec, nullptr) < 0) {
++            continue;
++        }
++        result.image = keyFrame(opened, stream, decoder.get(), size, part, thorough);
++        if (!result.image.isNull() && index == 0 && empty(result.image)) {
++            const QImage other = keyFrame(opened, stream, decoder.get(), size, qMin(.95, part + .27), thorough);
++            if (!other.isNull()) {
++                result.image = other;
++            }
++        }
++        if (!result.image.isNull()) {
++            break;
++        }
++    }
++    return result;
++}
+--- a/fastframe.h
++++ b/fastframe.h
+@@ -0,0 +1,17 @@
++// Cupertino Surf: one picture of a video with as little reading from disk as possible
++#ifndef CUPERTINO_FASTFRAME_H
++#define CUPERTINO_FASTFRAME_H
++
++#include <QImage>
++#include <QList>
++#include <QString>
++
++struct FastFrame {
++    QImage image;
++    bool hasCover = false; // the file brings its own picture, which is then number 0
++};
++
++/// Picture number `index`: the cover if there is one, then the key frames at these percentages of the video
++FastFrame fastFrame(const QString &path, int size, int index, const QList<int> &percentages);
++
++#endif
+--- a/ffmpegthumbnailer.cpp
++++ b/ffmpegthumbnailer.cpp
+@@ -9,14 +9,15 @@
+ #include "ffmpegthumbnailersettings5.h"
+ #include "ffmpegthumbs_debug.h"
+ 
+-#include <limits>
++#include "fastframe.h"
++
++#include <sys/syscall.h>
++#include <unistd.h>
+ 
+ #include <KPluginFactory>
+ #include <QImage>
+ 
+ extern "C" {
+-#include <libavformat/avformat.h>
+-#include <libavutil/dict.h>
+ #include <libavutil/log.h>
+ }
+ 
+@@ -60,9 +61,8 @@
+     : KIO::ThumbnailCreator(parent, args)
+ {
+     FFMpegThumbnailerSettings* settings = FFMpegThumbnailerSettings::self();
+-    if (settings->filmstrip()) {
+-        m_Thumbnailer.addFilter(&m_FilmStrip);
+-    }
++    // Cupertino Surf: whoever is using the disk goes first
++    syscall(SYS_ioprio_set, 1 /* this thread */, 0, 2 << 13 /* best effort */ | 7);
+     m_thumbCache.setMaxCost(settings->cacheSize());
+ }
+ 
+@@ -94,99 +94,17 @@
+         return pass(*cachedImg);
+     }
+ 
+-    // Try reading thumbnail embedded into video file
+-    QByteArray ba = path.toLocal8Bit();
+-    AVFormatContext* ct = avformat_alloc_context();
+-    AVPacket* pic = nullptr;
+-
+-    // No matter the seqIdx, we have to know if the video has an embedded cover, even if we then don't return
+-    // it. We could cache it to avoid repeating this for higher seqIdx values, but this should be fast enough
+-    // to not be noticeable and caching adds unnecessary complexity.
+-    if (ct && !avformat_open_input(&ct,ba.data(), nullptr, nullptr)) {
+-
+-        // Using an priority system based on size or filename (matroska specification) to select the most suitable picture
+-        int bestPrio = 0;
+-        for (size_t i = 0; i < ct->nb_streams; ++i) {
+-            if (ct->streams[i]->disposition & AV_DISPOSITION_ATTACHED_PIC) {
+-                int prio = 0;
+-                AVDictionaryEntry* fname = av_dict_get(ct->streams[i]->metadata, "filename", nullptr ,0);
+-                if (fname) {
+-                    QString filename(QString::fromUtf8(fname->value));
+-                    QString noextname = filename.section(QLatin1Char('.'), 0);
+-                    // Prefer landscape and larger
+-                    if (noextname == QStringLiteral("cover_land")) {
+-                        prio = std::numeric_limits<int>::max();
+-                    }
+-                    else if (noextname == QStringLiteral("small_cover_land")) {
+-                        prio = std::numeric_limits<int>::max()-1;
+-                    }
+-                    else if (noextname == QStringLiteral("cover")) {
+-                        prio = std::numeric_limits<int>::max()-2;
+-                    }
+-                    else if (noextname == QStringLiteral("small_cover")) {
+-                        prio = std::numeric_limits<int>::max()-3;
+-                    }
+-                    else {
+-                        prio = ct->streams[i]->attached_pic.size;
+-                    }
+-                }
+-                else {
+-                    prio = ct->streams[i]->attached_pic.size;
+-                }
+-                if (prio > bestPrio) {
+-                    pic = &(ct->streams[i]->attached_pic);
+-                    bestPrio = prio;
+-                }
+-            }
+-        }
+-    }
+-
+-    auto res = KIO::ThumbnailResult::fail();
+-    if (pic) {
+-        QImage img;
+-        img.loadFromData(pic->data, pic->size);
+-        res = pass(img);
+-    }
+-    avformat_close_input(&ct);
+-
+-    float wraparoundPoint = 1.0f;
+-    if (!res.image().isNull()) {
+-        // Video file has an embedded thumbnail -> return it for seqIdx=0 and shift the regular
+-        // seek percentages one to the right
+-
+-        res.setSequenceIndexWraparoundPoint(updatedSequenceIndexWraparoundPoint(1.0f));
+-
+-        if (seqIdx == 0) {
+-            return res;
+-        }
+-
+-        seqIdx--;
+-    } else {
+-        wraparoundPoint = updatedSequenceIndexWraparoundPoint(0.0f);
+-    }
+-
+-    // The previous modulo could be wrong now if the video had an embedded thumbnail.
+-    seqIdx %= seekPercentages.size();
+-
+-    m_Thumbnailer.setThumbnailSize(request.targetSize().width());
+-    m_Thumbnailer.setSeekPercentage(seekPercentages[seqIdx]);
+-    //Smart frame selection is very slow compared to the fixed detection
+-    //TODO: Use smart detection if the image is single colored.
+-    //m_Thumbnailer.setSmartFrameSelection(true);
+-    QImage img;
+-    m_Thumbnailer.generateThumbnail(path, img);
+-
+-    if (!img.isNull()) {
+-        // seqIdx 0 will be served from KIO's regular thumbnail cache.
+-        if (static_cast<int>(request.sequenceIndex()) != 0) {
+-            const int cacheCost = static_cast<int>((img.sizeInBytes() + 1023) / 1024);
+-            m_thumbCache.insert(cacheKey, new QImage(img), cacheCost);
+-        }
+-
+-        return pass(img, wraparoundPoint);
++    // Cupertino Surf: one open file, one key frame. See fastframe.cpp
++    const FastFrame fast = fastFrame(path, request.targetSize().width(), seqIdx, seekPercentages);
++    if (fast.image.isNull()) {
++        return KIO::ThumbnailResult::fail();
++    }
++    QImage img = fast.image;
++    // seqIdx 0 will be served from KIO's regular thumbnail cache.
++    if (static_cast<int>(request.sequenceIndex()) != 0) {
++        m_thumbCache.insert(cacheKey, new QImage(img), static_cast<int>((img.sizeInBytes() + 1023) / 1024));
+     }
+-
+-    return KIO::ThumbnailResult::fail();
++    return pass(img, updatedSequenceIndexWraparoundPoint(fast.hasCover ? 1.0f : 0.0f));
+ }
+ 
+ float FFMpegThumbnailer::updatedSequenceIndexWraparoundPoint(float offset)

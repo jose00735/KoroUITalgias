@@ -1,0 +1,32 @@
+--- a/greeter/greeterapp.cpp
++++ b/greeter/greeterapp.cpp
+@@ -193,6 +193,15 @@
+ 
+     setShell(m_shellIntegration->defaultShell());
+ 
++    // Cupertino Surf: use its lock screen if this user has the theme
++    if (qEnvironmentVariableIsEmpty("PLASMA_DEFAULT_SHELL")) {
++        KPackage::Package surf = KPackage::PackageLoader::self()->loadPackage(QStringLiteral("Plasma/Shell"));
++        surf.setPath(QStringLiteral("org.cupertinosurf.shell"));
++        if (surf.isValid() && verifyPackageApi(surf) && surf.filePath("lockscreenmainscript").contains(QLatin1String("/org.cupertinosurf.shell/"))) {
++            setShell(QStringLiteral("org.cupertinosurf.shell"));
++        }
++    }
++
+     m_wallpaperPackage = KPackage::PackageLoader::self()->loadPackage(QStringLiteral("Plasma/Wallpaper"));
+     m_wallpaperPackage.setPath(KScreenSaverSettingsBase::self()->wallpaperPluginId());
+ 
+@@ -361,6 +370,13 @@
+     view->rootContext()->setContextProperty(QStringLiteral("wallpaper"), wallpaperItem);
+ 
+     view->setSource(m_mainQmlPath);
++    // Cupertino Surf: if its lock screen cannot be loaded, use Plasma's normal one
++    if (view->status() != QQuickView::Ready && m_packageName == QLatin1String("org.cupertinosurf.shell")) {
++        qCWarning(KSCREENLOCKER_GREET) << "The Cupertino Surf lock screen could not be loaded, using the normal one" << view->errors();
++        setShell(m_shellIntegration->defaultShell());
++        view->rootContext()->setContextProperty(QStringLiteral("config"), m_shellIntegration->configuration());
++        view->setSource(m_mainQmlPath);
++    }
+     // on error, load the fallback lockscreen to not lock the user out of the system
+     if (view->status() != QQuickView::Ready) {
+         static const QUrl fallbackUrl(QUrl(QStringLiteral("qrc:/fallbacktheme/LockScreen.qml")));

@@ -1,0 +1,3 @@
+post_install() { echo "Open KoroUITalgias from the menu to choose a skin, or run 'koroui help' as your normal user."; }
+post_upgrade() { echo "To bring the skin in use up to date, open KoroUITalgias and choose 'Apply again'. It also tells you if the login screen or compiled apps need it."; }
+pre_remove() { echo "This removes the files only. If a skin is still in use, reinstall and run 'koroui apply original' and 'koroui system-remove' first."; }

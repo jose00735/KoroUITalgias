@@ -1,0 +1,460 @@
+--- a/src/cupertinoglass.h
++++ b/src/cupertinoglass.h
+@@ -0,0 +1,121 @@
++// Cupertino Surf: makes one part of a window (the child named "cupertinoSide") see-through, with KWin's blur behind it.
++// The rest of the window keeps its normal background.
++#ifndef CUPERTINO_GLASS_H
++#define CUPERTINO_GLASS_H
++
++#include <KWindowEffects>
++#include <KWindowSystem>
++
++#include <QCoreApplication>
++#include <QEvent>
++#include <QGuiApplication>
++#include <QIcon>
++#include <QPainter>
++#include <QPaintEvent>
++#include <QPointer>
++#include <QTimer>
++#include <QWidget>
++
++class CupertinoGlass : public QObject
++{
++public:
++    static bool wanted()
++    {
++        return QIcon::themeName() == QLatin1String("CupertinoSurf") && KWindowSystem::isPlatformWayland();
++    }
++
++    // Create it before the window is shown for the first time
++    explicit CupertinoGlass(QWidget *window)
++        : QObject(window)
++        , m_window(window)
++    {
++        window->setAttribute(Qt::WA_TranslucentBackground);
++        window->installEventFilter(this);
++        m_later.setSingleShot(true);
++        m_later.setInterval(0);
++        connect(&m_later, &QTimer::timeout, this, [this] {
++            place();
++        });
++        // Nobody says so when blur is switched on or off
++        m_check.setInterval(700);
++        connect(&m_check, &QTimer::timeout, this, [this] {
++            const bool now = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
++            if (now != m_blurs && m_side) {
++                m_blurs = now;
++                QEvent changed(QEvent::PaletteChange);
++                QCoreApplication::sendEvent(m_side, &changed);
++                const auto parts = m_side->findChildren<QWidget *>();
++                for (QWidget *part : parts) {
++                    part->update();
++                }
++                place();
++            }
++        });
++        m_check.start();
++    }
++
++    // The sidebar's color: blue-gray, plain gray while the window is inactive. Solid where nothing can be blurred
++    static QColor color(const QWidget *widget)
++    {
++        const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
++        const bool active = widget->window()->isActiveWindow();
++        QColor side = dark ? (active ? QColor(47, 50, 55) : QColor(44, 44, 46)) : (active ? QColor(221, 227, 234) : QColor(240, 240, 240));
++        if (widget->window()->testAttribute(Qt::WA_TranslucentBackground) && KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind)) {
++            side.setAlpha(dark ? 165 : 170);
++        }
++        return side;
++    }
++
++protected:
++    bool eventFilter(QObject *watched, QEvent *event) override
++    {
++        switch (event->type()) {
++        case QEvent::Paint:
++            if (watched == m_window) {
++                QPainter painter(m_window);
++                painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().subtracted(side()));
++                painter.fillRect(m_window->rect(), m_window->palette().color(QPalette::Window));
++            }
++            break;
++        case QEvent::Resize:
++        case QEvent::Move:
++        case QEvent::Show:
++        case QEvent::Hide:
++        case QEvent::LayoutRequest:
++            m_later.start();
++            break;
++        default:
++            break;
++        }
++        return false;
++    }
++
++private:
++    QRect side() const
++    {
++        return m_side && m_side->isVisible() && m_side->window() == m_window ? QRect(m_side->mapTo(m_window, QPoint(0, 0)), m_side->size()) : QRect();
++    }
++    void place()
++    {
++        if (!m_side) {
++            m_side = m_window->findChild<QWidget *>(QStringLiteral("cupertinoSide"));
++            // Its parents move it, when a panel is resized for example
++            for (QWidget *w = m_side; w && w != m_window; w = w->parentWidget()) {
++                w->installEventFilter(this);
++            }
++        }
++        if (m_window->windowHandle() && m_window->isVisible()) {
++            const QRect now = side();
++            KWindowEffects::enableBlurBehind(m_window->windowHandle(), !now.isEmpty(), now);
++            m_window->update();
++        }
++    }
++
++    QWidget *const m_window;
++    QPointer<QWidget> m_side;
++    QTimer m_later;
++    QTimer m_check;
++    bool m_blurs = false;
++};
++
++#endif
+--- a/src/dolphinmainwindow.cpp
++++ b/src/dolphinmainwindow.cpp
+@@ -8,6 +8,8 @@
+ 
+ #include "dolphinmainwindow.h"
+ 
++#include "cupertinoglass.h"
++
+ #include "admin/workerintegration.h"
+ #include "dolphin_generalsettings.h"
+ #include "dolphinbookmarkhandler.h"
+@@ -139,6 +141,10 @@
+ {
+     Q_INIT_RESOURCE(dolphin);
+ 
++    if (CupertinoGlass::wanted()) {
++        new CupertinoGlass(this); // the see-through Places sidebar
++    }
++
+     new MainWindowAdaptor(this);
+ 
+ #ifndef Q_OS_WIN
+@@ -937,8 +943,22 @@
+     m_activeViewContainer->view()->paste();
+ }
+ 
++void DolphinMainWindow::updateSearchField()
++{
++    auto field = findChild<QLineEdit *>(QStringLiteral("cupertinoSearchField"));
++    if (field && !field->text().isEmpty() && !m_activeViewContainer->isSearchBarVisible()) {
++        const QSignalBlocker blocker(field);
++        field->clear();
++    }
++}
++
+ void DolphinMainWindow::find()
+ {
++    if (auto field = findChild<QLineEdit *>(QStringLiteral("cupertinoSearchField")); field && field->isVisible()) {
++        field->setFocus(Qt::ShortcutFocusReason);
++        field->selectAll();
++        return;
++    }
+     m_activeViewContainer->setSearchBarVisible(true);
+     m_activeViewContainer->setFocusToSearchBar();
+ }
+@@ -947,6 +967,7 @@
+ {
+     QAction *toggleSearchAction = actionCollection()->action(QStringLiteral("toggle_search"));
+     toggleSearchAction->setChecked(m_activeViewContainer->isSearchBarVisible());
++    updateSearchField();
+ }
+ 
+ void DolphinMainWindow::updatePasteAction()
+@@ -1753,6 +1774,10 @@
+ 
+ void DolphinMainWindow::updateWindowTitle()
+ {
++    // Cupertino Surf: no " — Application" after the window title
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        QGuiApplication::setApplicationDisplayName(QString());
++    }
+     const QString newTitle = m_activeViewContainer->captionWindowTitle();
+     if (windowTitle() != newTitle) {
+         setWindowTitle(newTitle);
+@@ -2365,6 +2390,28 @@
+     windowColorSchemeMenu->menu()->setTitle(i18n("&Window Color Scheme"));
+     actionCollection()->addAction(QStringLiteral("window_color_sheme"), windowColorSchemeMenu);
+ 
++    // Cupertino Surf: a gear for the action menu and a search field on the right of the toolbar
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        actionCollection()->action(KStandardAction::name(KStandardAction::HamburgerMenu))->setIcon(QIcon::fromTheme(QStringLiteral("cupertino-gear")));
++        auto field = new QLineEdit;
++        field->setObjectName(QStringLiteral("cupertinoSearchField"));
++        field->setClearButtonEnabled(true);
++        field->setFixedWidth(210);
++        field->setStyleSheet(
++            QStringLiteral("QLineEdit { background: palette(base); border: 1px solid rgba(0, 0, 0, 110); border-top-color: rgba(0, 0, 0, 145); border-radius: 11px; min-height: 20px; max-height: 20px; }"
++                           "QLineEdit:focus { border-color: #5f95dc; }"));
++        field->setAccessibleName(i18nc("@label:textbox", "Search"));
++        field->addAction(QIcon::fromTheme(QStringLiteral("cupertino-search")), QLineEdit::LeadingPosition);
++        connect(field, &QLineEdit::textChanged, this, [this](const QString &text) {
++            m_activeViewContainer->searchFromToolbar(text);
++        });
++        auto searchField = new QWidgetAction(this);
++        searchField->setText(i18nc("@action:intoolbar", "Search Field"));
++        searchField->setDefaultWidget(field);
++        actionCollection()->addAction(QStringLiteral("cupertino_search"), searchField);
++        actionCollection()->action(QStringLiteral("toggle_search"))->setVisible(false);
++    }
++
+     m_recentFiles = new KRecentFilesAction(this);
+ }
+ 
+@@ -2547,6 +2594,7 @@
+     placesDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+ 
+     m_placesPanel = new PlacesPanel(placesDock);
++    m_placesPanel->setObjectName(QStringLiteral("cupertinoSide"));
+     m_placesPanel->setCustomContextMenuActions({lockLayoutAction});
+     placesDock->setWidget(m_placesPanel);
+ 
+--- a/src/dolphinmainwindow.h
++++ b/src/dolphinmainwindow.h
+@@ -352,6 +352,9 @@
+     /** Updates the state of the search action according to the view container. */
+     void updateSearchAction();
+ 
++    /** Cupertino Surf: keeps the toolbar's search field in step with the view. */
++    void updateSearchField();
++
+     /**
+      * Updates the text of the paste action dependent on
+      * the number of items which are in the clipboard.
+--- a/src/dolphinplacesmodelsingleton.cpp
++++ b/src/dolphinplacesmodelsingleton.cpp
+@@ -71,6 +71,13 @@
+ {
+     switch (role) {
+     case Qt::DecorationRole:
++        // Cupertino Surf: the plain gray sidebar pictures
++        if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++            const QString side = QLatin1String("cupertino-side-") + (isTrash(index) ? QStringLiteral("user-trash") : KFilePlacesModel::data(index, role).value<QIcon>().name());
++            if (QIcon::hasThemeIcon(side)) {
++                return QIcon::fromTheme(side);
++            }
++        }
+         if (isTrash(index)) {
+             if (m_isEmpty) {
+                 return QIcon::fromTheme(QStringLiteral("user-trash"));
+@@ -88,6 +95,13 @@
+                 return QString();
+             }
+         }
++        // Cupertino Surf: Finder style headings
++        if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++            if (KFilePlacesModel::groupType(index) == KFilePlacesModel::PlacesType) {
++                return QStringLiteral("FAVORITES");
++            }
++            return KFilePlacesModel::data(index, role).toString().toUpper();
++        }
+         break;
+     }
+     }
+--- a/src/dolphintabpage.cpp
++++ b/src/dolphintabpage.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include <QFrame>
+ #include <QGridLayout>
++#include <QIcon>
+ #include <QStyle>
+ #include <QVariantAnimation>
+ 
+@@ -251,17 +252,21 @@
+     } else {
+         // We set a row minimum height, so the height does not visibly change whenever
+         // navigatorsWidget is inserted which happens every time the current tab is changed.
+-        gridLayout->setRowMinimumHeight(0, navigatorsWidget->primaryUrlNavigator()->height());
+-        gridLayout->setRowMinimumHeight(1, 1);
++        // Cupertino Surf: the path bar is at the bottom, like in Finder
++        const bool surf = QIcon::themeName() == QLatin1String("CupertinoSurf");
++        const int navigatorRow = surf ? 4 : 0;
++        const int separatorRow = surf ? 3 : 1;
++        gridLayout->setRowMinimumHeight(navigatorRow, navigatorsWidget->primaryUrlNavigator()->height());
++        gridLayout->setRowMinimumHeight(separatorRow, 1);
+ 
+-        gridLayout->addWidget(navigatorsWidget->requestWidget(this), 0, 0);
++        gridLayout->addWidget(navigatorsWidget->requestWidget(this), navigatorRow, 0);
+         if (!m_navigatorSeparator) {
+             m_navigatorSeparator = std::make_unique<QFrame>(this);
+         }
+         m_navigatorSeparator->setFrameStyle(QFrame::HLine);
+         m_navigatorSeparator->setFixedHeight(1);
+         m_navigatorSeparator->setContentsMargins(0, 0, 0, 0);
+-        gridLayout->addWidget(m_navigatorSeparator.get(), 1, 0);
++        gridLayout->addWidget(m_navigatorSeparator.get(), separatorRow, 0);
+     }
+ }
+ 
+--- a/src/dolphinviewcontainer.cpp
++++ b/src/dolphinviewcontainer.cpp
+@@ -503,6 +503,20 @@
+     m_searchBar->updateStateToMatch(std::make_shared<const Search::DolphinQuery>(m_urlNavigator->locationUrl(), QUrl::fromUserInput(QDir::homePath())));
+ }
+ 
++void DolphinViewContainer::searchFromToolbar(const QString &text)
++{
++    if (text.isEmpty()) {
++        if (isSearchBarVisible()) {
++            m_searchBar->setVisible(false, WithAnimation); // returns to the folder
++        }
++        return;
++    }
++    if (!isSearchBarVisible()) {
++        setSearchBarVisible(true);
++    }
++    m_searchBar->searchFromToolbar(text);
++}
++
+ bool DolphinViewContainer::isSearchBarVisible() const
+ {
+     return m_searchBar && m_searchBar->isVisible() && m_searchBar->isEnabled();
+--- a/src/dolphinviewcontainer.h
++++ b/src/dolphinviewcontainer.h
+@@ -154,6 +154,9 @@
+      */
+     void setSearchBarVisible(bool visible);
+ 
++    /** Cupertino Surf: searches for the text typed in the toolbar; no text ends the search. */
++    void searchFromToolbar(const QString &text);
++
+     /**
+      * Points the view at the view properties the @p url is displayed with. A search has its own,
+      * under "search" rather than under the folder, and is left by navigating and by a redirection
+--- a/src/panels/places/placespanel.cpp
++++ b/src/panels/places/placespanel.cpp
+@@ -11,6 +11,8 @@
+ 
+ #include "placespanel.h"
+ 
++#include "../../cupertinoglass.h"
++
+ #include "dolphin_generalsettings.h"
+ #include "dolphin_placespanelsettings.h"
+ #include "dolphinplacesmodelsingleton.h"
+@@ -24,6 +26,8 @@
+ #include <KProtocolManager>
+ 
+ #include <QIcon>
++#include <QPaintEvent>
++#include <QPainter>
+ #include <QMenu>
+ #include <QMimeData>
+ #include <QShowEvent>
+@@ -87,6 +91,17 @@
+ 
+ PlacesPanel::~PlacesPanel() = default;
+ 
++void PlacesPanel::paintEvent(QPaintEvent *event)
++{
++    // Cupertino Surf: the blue-gray Finder sidebar, plain gray while the window is inactive
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        QPainter painter(viewport());
++        painter.setCompositionMode(QPainter::CompositionMode_Source);
++        painter.fillRect(event->rect(), CupertinoGlass::color(this));
++    }
++    KFilePlacesView::paintEvent(event);
++}
++
+ void PlacesPanel::setUrl(const QUrl &url)
+ {
+     KFilePlacesView::setUrl(url);
+--- a/src/panels/places/placespanel.h
++++ b/src/panels/places/placespanel.h
+@@ -55,6 +55,7 @@
+ 
+ protected:
+     void dragMoveEvent(QDragMoveEvent *event) override;
++    void paintEvent(QPaintEvent *event) override;
+ 
+ private Q_SLOTS:
+     void slotConfigureTrash();
+--- a/src/search/bar.cpp
++++ b/src/search/bar.cpp
+@@ -305,6 +305,12 @@
+     commitCurrentConfiguration();
+ }
+ 
++void Bar::searchFromToolbar(const QString &text)
++{
++    m_searchTermEditor->hide();
++    slotSearchTermEdited(text);
++}
++
+ void Bar::slotSearchTermEdited(const QString &text)
+ {
+     DolphinQuery searchConfigurationCopy = *m_searchConfiguration;
+--- a/src/search/bar.h
++++ b/src/search/bar.h
+@@ -86,6 +86,9 @@
+      */
+     void selectAll();
+ 
++    /** Cupertino Surf: the term comes from the toolbar's search field, so this bar only shows the options. */
++    void searchFromToolbar(const QString &text);
++
+     /**
+      * All showing and hiding of this bar is supposed to go through this method. When hiding this bar, it emits all the necessary signals to restore the view
+      * container to a non-search URL.
+--- a/src/statusbar/dolphinstatusbar.cpp
++++ b/src/statusbar/dolphinstatusbar.cpp
+@@ -19,6 +19,7 @@
+ #include <QHelpEvent>
+ #include <QIcon>
+ #include <QMenu>
++#include <QGuiApplication>
+ #include <QPainter>
+ #include <QPainterPath>
+ #include <QProgressBar>
+@@ -61,6 +62,9 @@
+ 
+     // Initialize text label
+     m_label = new KSqueezedTextLabel{contentsContainer};
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        m_label->setAlignment(Qt::AlignCenter); // Cupertino Surf
++    }
+     m_label->setTextFormat(Qt::PlainText);
+     m_label->setTextInteractionFlags(Qt::TextBrowserInteraction | Qt::TextSelectableByKeyboard); // for accessibility but also to allow copy-pasting this text.
+ 
+@@ -423,7 +427,7 @@
+     }
+ 
+     m_zoomSlider->setVisible(showZoomSlider);
+-    m_zoomLabel->setVisible(showZoomSlider);
++    m_zoomLabel->setVisible(showZoomSlider && QIcon::themeName() != QLatin1String("CupertinoSurf"));
+     updateContentsMargins();
+ }
+ 
+@@ -470,6 +474,17 @@
+     }
+     // Draw regular statusbar.
+     else {
++        // Cupertino Surf: the gray gradient that ends the window
++        if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++            const bool active = isActiveWindow();
++            QLinearGradient gradient(0, 0, 0, height());
++            const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
++            gradient.setColorAt(0, dark ? QColor(active ? "#353537" : "#2e2e30") : active ? QColor(214, 214, 214) : QColor(240, 240, 240));
++            gradient.setColorAt(1, dark ? QColor(active ? "#29292b" : "#2a2a2c") : active ? QColor(184, 184, 184) : QColor(232, 232, 232));
++            p.fillRect(rect(), gradient);
++            p.fillRect(0, 0, width(), 1, dark ? QColor(18, 18, 19) : active ? QColor(130, 130, 130) : QColor(180, 180, 180));
++            return;
++        }
+         style()->drawPrimitive(QStyle::PE_PanelStatusBar, &opt, &p, this);
+     }
+ }

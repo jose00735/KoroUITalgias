@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Category": "Windows and Tasks",
+        "Description": "Dock with magnification, Launchpad and Trash",
+        "Icon": "launchpad",
+        "Id": "org.cupertinosurf.dock",
+        "License": "GPL-2.0-or-later",
+        "Name": "Cupertino Surf Dock",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-Provides": [
+        "org.kde.plasma.launchermenu"
+    ]
+}

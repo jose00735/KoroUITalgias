@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="gwenview" version="1">
+    <ToolBar name="mainToolBar" noMerge="1">
+        <text>Main Toolbar</text>
+        <Action name="browse"/>
+        <Action name="view"/>
+        <Separator name="s1"/>
+        <Action name="go_previous"/>
+        <Action name="go_next"/>
+        <Separator name="s2"/>
+        <Action name="view_zoom_out"/>
+        <Action name="view_zoom_in"/>
+        <Separator name="s3"/>
+        <Action name="rotate_left"/>
+        <Action name="rotate_right"/>
+        <Spacer name="sp"/>
+        <Action name="share"/>
+        <Action name="toggle_operations_sidebar"/>
+        <Action name="fullscreen"/>
+    </ToolBar>
+</gui>

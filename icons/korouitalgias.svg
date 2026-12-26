@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>KoroUITalgias: the face of a green macaw</title>
+  <defs>
+    <linearGradient id="k-back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26323a"/><stop offset="1" stop-color="#12181c"/></linearGradient>
+    <linearGradient id="k-head" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd34e"/><stop offset=".55" stop-color="#3da343"/><stop offset="1" stop-color="#1f7a4b"/></linearGradient>
+    <linearGradient id="k-beak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4f56"/><stop offset="1" stop-color="#17191c"/></linearGradient>
+    <clipPath id="k-tile"><rect x="8" y="8" width="496" height="496" rx="112"/></clipPath>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#k-back)"/>
+  <g clip-path="url(#k-tile)">
+    <path d="M58 520C52 420 50 330 72 250 98 152 172 88 262 88c70 0 122 34 142 92l-50 210c-14 44-22 84-20 130Z" fill="url(#k-head)"/>
+    <path d="M58 520c-4-66-6-128 0-184 34 40 52 104 54 184Z" fill="#2d86c8"/>
+    <path d="M262 88c66 0 120 32 142 92l-64 22c-34-18-62-52-78-114Z" fill="#e0382e"/>
+    <path d="M214 214c40-22 96-24 140-8l-10 120c-20 34-60 48-98 36-46-14-70-52-66-92 2-24 12-44 34-56Z" fill="#fbf4ee"/>
+    <g fill="none" stroke="#2c5a3a" stroke-width="9" stroke-linecap="round"><path d="M208 290c26 14 60 18 92 10"/><path d="M222 322c24 12 50 14 76 6"/></g>
+    <path d="M330 186c78-14 134 30 134 108 0 48-22 92-58 122-4-36-22-62-52-74-30-12-46-40-46-78 0-32 6-58 22-78Z" fill="url(#k-beak)" stroke="#9aa3ad" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M318 344c34 4 60 24 70 58-18 24-52 26-76 4-14-14-14-40 6-62Z" fill="#17191c"/>
+    <path d="M356 214c42-2 74 22 82 62" fill="none" stroke="#8a919a" stroke-width="12" stroke-linecap="round"/>
+    <circle cx="262" cy="244" r="27" fill="#f4c22b"/><circle cx="262" cy="244" r="15" fill="#15171a"/><circle cx="268" cy="238" r="5" fill="#fff"/>
+  </g>
+</svg>

@@ -1,0 +1,46 @@
+--- a/Kvantum/style/blur/blurhelper.cpp
++++ b/Kvantum/style/blur/blurhelper.cpp
+@@ -18,9 +18,11 @@
+ #include "blurhelper.h"
+ 
+ #include <QEvent>
++#include <QGuiApplication>
+ #include <QMenu>
+ #include <QFrame>
+ #include <QWindow>
++#include <QTimer>
+ 
+ #ifdef NO_KF
+ #ifndef NO_X11
+@@ -66,6 +68,12 @@
+     tooltipShadow_ = tooltipS;
+ 
+   onlyActiveWindow_ = onlyActiveWindow;
++
++#ifndef NO_KF
++  /* On Wayland the connection to the blur protocol is made at first use and takes a moment.
++     Without this, the first popup of an application gets its blur region too late. */
++  KWindowEffects::isEffectAvailable (KWindowEffects::BlurBehind);
++#endif
+ }
+ /*************************/
+ void BlurHelper::registerWidget (QWidget* widget)
+@@ -391,7 +399,18 @@
+   }
+   // force update
+   if (widget->isVisible())
++  {
+     widget->update();
++#ifndef NO_KF
++    /* On Wayland a blur region is only applied with the next drawn frame, and it may have
++       been sent after the frame above. A still popup, like a menu, would stay sharp. */
++    if (!isNormalWindow (widget)
++        && QGuiApplication::platformName().startsWith (QLatin1String ("wayland")))
++    {
++      QTimer::singleShot (40, widget, QOverload<>::of (&QWidget::update));
++    }
++#endif
++  }
+ }
+ /*************************/
+ void BlurHelper::clear (QWidget* widget) const

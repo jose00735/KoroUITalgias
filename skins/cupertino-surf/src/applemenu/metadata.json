@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Category": "Application Launchers",
+        "Description": "System menu: preferences, software, sleep, restart and log out",
+        "Icon": "start-here-cupertino",
+        "Id": "org.cupertinosurf.applemenu",
+        "License": "GPL-2.0-or-later",
+        "Name": "Cupertino Surf Menu",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

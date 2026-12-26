@@ -1,0 +1,792 @@
+--- a/app/CMakeLists.txt
++++ b/app/CMakeLists.txt
+@@ -9,6 +9,8 @@
+     config/skinlistdelegate.h
+     config/windowsettings.cpp
+     config/windowsettings.h
++    cupertino.cpp
++    cupertino.h
+     firstrundialog.cpp
+     firstrundialog.h
+     main.cpp
+@@ -57,6 +59,7 @@
+ 
+ target_link_libraries(yakuake
+     Qt::Widgets
++    Qt::Svg
+     KF6::Archive
+     KF6::ConfigGui
+     KF6::CoreAddons
+--- a/app/cupertino.cpp
++++ b/app/cupertino.cpp
+@@ -0,0 +1,164 @@
++/*
++  SPDX-License-Identifier: GPL-2.0-or-later
++*/
++#include "cupertino.h"
++#include "settings.h"
++
++#include <QApplication>
++#include <QFontDatabase>
++#include <QIcon>
++#include <QMouseEvent>
++#include <QPainter>
++#include <QStandardPaths>
++
++namespace Cupertino
++{
++bool on()
++{
++    return Settings::skin() == QLatin1String("cupertinosurf");
++}
++
++bool dark()
++{
++    return qApp->palette().color(QPalette::Window).lightness() < 128;
++}
++
++QColor tone(int gray)
++{
++    if (dark())
++        gray = qBound(16, 20 + (gray - 100) * 28 / 100, 255);
++    return QColor(gray, gray, gray);
++}
++
++QColor ink(int gray)
++{
++    if (dark())
++        gray = 250 - gray;
++    return QColor(gray, gray, gray);
++}
++
++QString sheet(QString style)
++{
++    if (dark()) {
++        style.replace(QStringLiteral("/cupertinosurf/tabs/"), QStringLiteral("/cupertinosurf/tabs-dark/"));
++        style.replace(QStringLiteral("/cupertinosurf/title/"), QStringLiteral("/cupertinosurf/title-dark/"));
++    }
++    return style;
++}
++
++void paintBar(QPainter &painter, const QRect &rect, const QColor &top, const QColor &bottom, const QColor &line)
++{
++    QLinearGradient gradient(0, rect.top(), 0, rect.bottom() + 1);
++    gradient.setColorAt(0, top);
++    gradient.setColorAt(1, bottom);
++    painter.fillRect(rect, gradient);
++    painter.fillRect(rect.left(), rect.bottom(), rect.width(), 1, line);
++}
++
++void paintTitle(QPainter &painter, const QRect &rect, const QString &title, bool active)
++{
++    if (active)
++        paintBar(painter, rect, tone(234), tone(197), tone(140));
++    else
++        paintBar(painter, rect, tone(246), tone(226), tone(170));
++
++    painter.setFont(QFontDatabase::systemFont(QFontDatabase::TitleFont));
++    const QRect room = rect.adjusted(76, 0, -76, -1);
++    const QString text = painter.fontMetrics().elidedText(title, Qt::ElideMiddle, room.width());
++    painter.setPen(dark() ? QColor(0, 0, 0, 120) : QColor(255, 255, 255, 150));
++    painter.drawText(room.translated(0, 1), Qt::AlignCenter, text);
++    painter.setPen(active ? ink(56) : ink(140));
++    painter.drawText(room, Qt::AlignCenter, text);
++}
++
++void paintTab(QPainter &painter, const QRect &rect, const QString &title, bool selected, bool locked, bool closeButton)
++{
++    const QColor line = tone(140);
++    if (selected)
++        paintBar(painter, rect, tone(212), tone(226), line);
++    else
++        paintBar(painter, rect, tone(178), tone(190), line);
++    painter.fillRect(rect.right(), rect.top(), 1, rect.height(), line);
++
++    if (closeButton) {
++        const QPointF middle(rect.left() + 13, rect.center().y() + .5);
++        painter.save();
++        painter.setRenderHint(QPainter::Antialiasing);
++        painter.setPen(Qt::NoPen);
++        painter.setBrush(tone(110));
++        painter.drawEllipse(middle, 6.5, 6.5);
++        painter.setPen(QPen(Qt::white, 1.4));
++        painter.drawLine(middle + QPointF(-2.4, -2.4), middle + QPointF(2.4, 2.4));
++        painter.drawLine(middle + QPointF(2.4, -2.4), middle + QPointF(-2.4, 2.4));
++        painter.restore();
++    }
++
++    painter.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
++    const QRect room = rect.adjusted(24, 0, -24, -1);
++    if (locked)
++        QIcon::fromTheme(QStringLiteral("object-locked")).paint(&painter, QRect(rect.right() - 20, rect.center().y() - 6, 13, 13));
++    painter.setPen(selected ? ink(30) : ink(70));
++    painter.drawText(room, Qt::AlignCenter, painter.fontMetrics().elidedText(title, Qt::ElideMiddle, room.width()));
++}
++
++Light::Light(const QString &part, const QString &name, QWidget *parent)
++    : QAbstractButton(parent)
++    , m_picture(QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("aurorae/themes/CupertinoSurf/%1.svg").arg(part)))
++{
++    setFixedSize(16, 16);
++    setToolTip(name);
++    setAccessibleName(name);
++    setFocusPolicy(Qt::NoFocus);
++    setCursor(Qt::ArrowCursor);
++}
++
++void Light::paintEvent(QPaintEvent *)
++{
++    QPainter painter(this);
++    const QString state = isDown()                                  ? QStringLiteral("pressed-center")
++        : parentWidget()->property("cupertinoLit").toBool()         ? QStringLiteral("hover-center")
++        : window()->isActiveWindow()                                ? QStringLiteral("active-center")
++                                                                    : QStringLiteral("inactive-center");
++    if (m_picture.elementExists(state)) {
++        m_picture.render(&painter, state, rect());
++        return;
++    }
++    // The window theme is not installed
++    painter.setRenderHint(QPainter::Antialiasing);
++    painter.setPen(tone(120));
++    painter.setBrush(tone(210));
++    painter.drawEllipse(rect().adjusted(2, 2, -3, -3));
++}
++
++void Light::lightAll(bool lit)
++{
++    parentWidget()->setProperty("cupertinoLit", lit);
++    parentWidget()->update();
++}
++
++void Light::enterEvent(QEnterEvent *event)
++{
++    QAbstractButton::enterEvent(event);
++    lightAll(true);
++}
++
++void Light::leaveEvent(QEvent *event)
++{
++    QAbstractButton::leaveEvent(event);
++    lightAll(false);
++}
++
++Grip::Grip(QWidget *parent)
++    : QWidget(parent)
++{
++    setCursor(Qt::SizeVerCursor);
++}
++
++void Grip::mouseMoveEvent(QMouseEvent *event)
++{
++    if (event->buttons() & Qt::LeftButton)
++        Q_EMIT dragged(qRound(event->globalPosition().y()));
++}
++}
++
++#include "moc_cupertino.cpp"
+--- a/app/cupertino.h
++++ b/app/cupertino.h
+@@ -0,0 +1,57 @@
++/*
++  SPDX-License-Identifier: GPL-2.0-or-later
++  The 2013 Cupertino look: title bar and tabs on top, traffic lights, even tabs.
++  Only used while the skin "cupertinosurf" is chosen.
++*/
++#ifndef CUPERTINO_H
++#define CUPERTINO_H
++
++#include <QAbstractButton>
++#include <QSvgRenderer>
++#include <QWidget>
++
++class QPainter;
++
++namespace Cupertino
++{
++bool on();
++/// Follow the colour scheme: grays of bars, of writing, and the pictures of the buttons
++bool dark();
++QColor tone(int gray);
++QColor ink(int gray);
++QString sheet(QString style);
++void paintBar(QPainter &painter, const QRect &rect, const QColor &top, const QColor &bottom, const QColor &line);
++void paintTitle(QPainter &painter, const QRect &rect, const QString &title, bool active);
++void paintTab(QPainter &painter, const QRect &rect, const QString &title, bool selected, bool locked, bool closeButton);
++
++class Light : public QAbstractButton
++{
++public:
++    Light(const QString &part, const QString &name, QWidget *parent);
++
++protected:
++    void paintEvent(QPaintEvent *) override;
++    void enterEvent(QEnterEvent *event) override;
++    void leaveEvent(QEvent *event) override;
++
++private:
++    void lightAll(bool lit);
++    QSvgRenderer m_picture;
++};
++
++// The bottom edge, which changes the height when dragged
++class Grip : public QWidget
++{
++    Q_OBJECT
++public:
++    explicit Grip(QWidget *parent);
++
++Q_SIGNALS:
++    void dragged(int globalY);
++
++protected:
++    void mouseMoveEvent(QMouseEvent *event) override;
++};
++}
++
++#endif
+--- a/app/mainwindow.cpp
++++ b/app/mainwindow.cpp
+@@ -7,6 +7,7 @@
+ */
+ 
+ #include "mainwindow.h"
++#include "cupertino.h"
+ #include "config/appearancesettings.h"
+ #include "config/windowsettings.h"
+ #include "firstrundialog.h"
+@@ -688,7 +689,7 @@
+         applyWindowGeometry();
+     };
+ 
+-    if (Settings::showTitleBar()) { // If the title bar is hidden don't ask if toggling is ok
++    if (Settings::showTitleBar() && !Cupertino::on()) { // If the title bar is hidden don't ask if toggling is ok
+ 
+         const char *message =
+             "You are about to hide the title bar. This will keep you "
+@@ -1047,6 +1048,13 @@
+     if (!isVisible())
+         m_titleBar->updateMask();
+ 
++    if (m_grip)
++        m_grip->hide();
++    if (Cupertino::on()) {
++        placeCupertino();
++        return;
++    }
++
+     if (Settings::frames() > 0)
+         m_animationStepSize = maxHeight / Settings::frames();
+     else
+@@ -1068,6 +1076,33 @@
+     updateMask();
+ }
+ 
++// Title bar, tabs, terminal, and the edge that changes the height
++void MainWindow::placeCupertino()
++{
++    int top = Settings::showTitleBar() ? m_titleBar->height() : 0;
++    m_titleBar->setGeometry(0, 0, width(), m_titleBar->height());
++    if (Settings::showTabBar()) {
++        m_tabBar->setGeometry(0, top, width(), m_tabBar->height());
++        top += m_tabBar->height();
++    }
++    m_sessionStack->setGeometry(0, top, width(), height() - top);
++
++    if (!m_grip) {
++        auto grip = new Cupertino::Grip(this);
++        connect(grip, &Cupertino::Grip::dragged, this, [this](int y) {
++            const QRect area = getDesktopGeometry();
++            if (area.height() > 0)
++                setWindowHeight(qBound(10, qRound(100. * (y - area.y()) / area.height()), 100));
++        });
++        m_grip = grip;
++    }
++    m_grip->setGeometry(0, height() - 5, width(), 5);
++    m_grip->setVisible(!m_isFullscreen);
++    m_grip->raise();
++    m_tabBar->moveNewTabButton();
++    clearMask();
++}
++
+ void MainWindow::setScreen(QAction *action)
+ {
+     Settings::setScreen(action->data().toInt());
+@@ -1134,6 +1169,11 @@
+ 
+ void MainWindow::updateMask()
+ {
++    if (Cupertino::on()) {
++        clearMask();
++        return;
++    }
++
+     QRegion region = m_titleBar->mask();
+ 
+     region.translate(0, m_titleBar->y());
+@@ -1225,6 +1265,13 @@
+         });
+     }
+ 
++    if (event->type() == QEvent::PaletteChange && Cupertino::on() && m_titleBar && m_tabBar) {
++        QTimer::singleShot(0, this, [this]() {
++            m_titleBar->applySkin();
++            m_tabBar->applySkin();
++        });
++    }
++
+     KMainWindow::changeEvent(event);
+ }
+ 
+@@ -1310,7 +1357,7 @@
+         kwinAssistToggleWindowState(visible);
+     else
+ #endif
+-        if (!m_isWayland) {
++        if (!m_isWayland && !Cupertino::on()) { // that animation needs the title bar at the bottom
+         xshapeToggleWindowState(visible);
+     } else {
+         if (visible) {
+--- a/app/mainwindow.h
++++ b/app/mainwindow.h
+@@ -172,6 +172,7 @@
+     int getScreen();
+     QRect getScreenGeometry();
+     QRect getDesktopGeometry();
++    void placeCupertino();
+     QScreen *findScreenByName(const QString &screenName);
+ 
+     // get a better value from plasmashell through dbus in wayland case
+@@ -189,6 +190,7 @@
+ 
+     Skin *m_skin = nullptr;
+     TitleBar *m_titleBar = nullptr;
++    QWidget *m_grip = nullptr;
+     TabBar *m_tabBar = nullptr;
+     SessionStack *m_sessionStack = nullptr;
+ 
+--- a/app/tabbar.cpp
++++ b/app/tabbar.cpp
+@@ -6,6 +6,7 @@
+ */
+ 
+ #include "tabbar.h"
++#include "cupertino.h"
+ #include "mainwindow.h"
+ #include "session.h"
+ #include "sessionstack.h"
+@@ -70,6 +71,14 @@
+     m_newTabButton->setWhatsThis(xi18nc("@info:whatsthis", "Adds a new session. Press and hold to select session type from menu."));
+     connect(m_newTabButton, SIGNAL(clicked()), this, SIGNAL(newTabRequested()));
+ 
++    m_gearButton = new QPushButton(this);
++    m_gearButton->setFocusPolicy(Qt::NoFocus);
++    m_gearButton->setToolTip(xi18nc("@info:tooltip", "Open Menu"));
++    m_gearButton->hide();
++    connect(m_gearButton, &QPushButton::clicked, this, [this] {
++        m_mainWindow->menu()->popup(m_gearButton->mapToGlobal(QPoint(0, height())));
++    });
++
+     m_closeTabButton = new QPushButton(this);
+     m_closeTabButton->setFocusPolicy(Qt::NoFocus);
+     m_closeTabButton->setToolTip(xi18nc("@info:tooltip", "Close Session"));
+@@ -86,6 +95,7 @@
+     connect(m_lineEdit, SIGNAL(returnPressed()), this, SLOT(interactiveRenameDone()));
+ 
+     setAcceptDrops(true);
++    setMouseTracking(true);
+ }
+ 
+ TabBar::~TabBar()
+@@ -96,9 +106,11 @@
+ {
+     resize(width(), m_skin->tabBarBackgroundImage().height());
+ 
+-    m_newTabButton->setStyleSheet(m_skin->tabBarNewTabButtonStyleSheet());
++    m_newTabButton->setStyleSheet(Cupertino::sheet(m_skin->tabBarNewTabButtonStyleSheet()));
++    m_gearButton->setStyleSheet(Cupertino::sheet(m_skin->titleBarMenuButtonStyleSheet()));
+     m_closeTabButton->setStyleSheet(m_skin->tabBarCloseTabButtonStyleSheet());
+ 
++    m_closeTabButton->setVisible(!Cupertino::on()); // every tab has its own
+     moveNewTabButton();
+     m_closeTabButton->move(width() - m_skin->tabBarCloseTabButtonPosition().x(), m_skin->tabBarCloseTabButtonPosition().y());
+     repaint();
+@@ -374,6 +386,16 @@
+ 
+ void TabBar::moveNewTabButton()
+ {
++    if (Cupertino::on()) {
++        const bool gear = !Settings::showTitleBar();
++        m_gearButton->setVisible(gear);
++        m_gearButton->move(width() - m_gearButton->width() - 2, 0);
++        m_newTabButton->move(gear ? m_gearButton->x() - m_newTabButton->width() - 2 : width() - m_newTabButton->width(), 0);
++        return;
++    }
++
++    m_gearButton->hide();
++
+     int newTabButtonX = m_skin->tabBarNewTabButtonPosition().x();
+     if (m_skin->tabBarNewTabButtonIsAtEndOfTabs() && !m_tabWidths.isEmpty()) {
+         newTabButtonX += m_tabWidths.last();
+@@ -384,9 +406,27 @@
+ void TabBar::paintEvent(QPaintEvent *)
+ {
+     QPainter painter(this);
++    if (Cupertino::on()) {
++        Cupertino::paintBar(painter, rect(), Cupertino::tone(178), Cupertino::tone(190), Cupertino::tone(140));
++        m_tabWidths.clear();
++        const int room = m_newTabButton->x();
++        for (int index = 0; index < m_tabs.count(); ++index) {
++            const int start = room * index / m_tabs.count();
++            const int end = room * (index + 1) / m_tabs.count();
++            const int id = m_tabs.at(index);
++            Cupertino::paintTab(painter,
++                                QRect(start, 0, end - start, height()),
++                                m_tabTitles[id],
++                                id == m_selectedSessionId,
++                                !m_mainWindow->sessionStack()->isSessionClosable(id),
++                                index == m_hoveredTab);
++            m_tabWidths << end;
++        }
++        return;
++    }
+     painter.setPen(m_skin->tabBarTextColor());
+ 
+-    int x = m_skin->tabBarPosition().x();
++    int x = tabsLeft();
+     int y = m_skin->tabBarPosition().y();
+     m_tabWidths.clear();
+ 
+@@ -407,7 +447,7 @@
+     QRegion backgroundClipRegion(rect());
+     backgroundClipRegion = backgroundClipRegion.subtracted(m_newTabButton->geometry());
+     backgroundClipRegion = backgroundClipRegion.subtracted(m_closeTabButton->geometry());
+-    QRect tabsRect(m_skin->tabBarPosition().x(), y, x - m_skin->tabBarPosition().x(), height() - m_skin->tabBarPosition().y());
++    QRect tabsRect(tabsLeft(), y, x - tabsLeft(), height() - m_skin->tabBarPosition().y());
+     backgroundClipRegion = backgroundClipRegion.subtracted(tabsRect);
+     painter.setClipRegion(backgroundClipRegion);
+ 
+@@ -430,8 +470,31 @@
+     }
+ }
+ 
++int TabBar::tabsLeft() const
++{
++    return Cupertino::on() ? 0 : m_skin->tabBarPosition().x();
++}
++
++int TabBar::closeButtonAt(const QPoint &pos)
++{
++    if (!Cupertino::on())
++        return -1;
++    const int index = tabAt(pos.x());
++    if (index == -1)
++        return -1;
++    const int start = index ? m_tabWidths.at(index - 1) : 0;
++    return pos.x() - start < 22 ? index : -1;
++}
++
+ int TabBar::drawTab(int x, int y, int index, QPainter &painter)
+ {
++    if (Cupertino::on()) { // the picture shown while dragging
++        const int width = m_tabWidths.at(index) - (index ? m_tabWidths.at(index - 1) : 0);
++        const int id = m_tabs.at(index);
++        Cupertino::paintTab(painter, QRect(x, y, width, height()), m_tabTitles[id], id == m_selectedSessionId, false, false);
++        return x + width;
++    }
++
+     QString title;
+     int sessionId;
+     bool selected;
+@@ -512,7 +575,7 @@
+ int TabBar::tabAt(int x)
+ {
+     for (int index = 0; index < m_tabWidths.count(); ++index) {
+-        if (x > m_skin->tabBarPosition().x() && x < m_tabWidths.at(index))
++        if (x > tabsLeft() && x < m_tabWidths.at(index))
+             return index;
+     }
+ 
+@@ -540,7 +603,7 @@
+     if (QWhatsThis::inWhatsThisMode())
+         return;
+ 
+-    if (event->position().x() < m_skin->tabBarPosition().x())
++    if (event->position().x() < tabsLeft())
+         return;
+ 
+     int index = tabAt(event->position().x());
+@@ -548,6 +611,10 @@
+     if (index == -1)
+         return;
+ 
++    m_closePressed = event->button() == Qt::LeftButton ? closeButtonAt(event->pos()) : -1;
++    if (m_closePressed != -1)
++        return;
++
+     if (event->button() == Qt::LeftButton || event->button() == Qt::MiddleButton) {
+         m_startPos = event->pos();
+         if (index != m_tabs.indexOf(m_selectedSessionId) || event->button() == Qt::MiddleButton) {
+@@ -565,11 +632,19 @@
+     if (QWhatsThis::inWhatsThisMode())
+         return;
+ 
+-    if (event->position().x() < m_skin->tabBarPosition().x())
++    if (event->position().x() < tabsLeft())
+         return;
+ 
+     int index = tabAt(event->position().x());
+ 
++    if (m_closePressed != -1) {
++        const int pressed = m_closePressed;
++        m_closePressed = -1;
++        if (event->button() == Qt::LeftButton && closeButtonAt(event->pos()) == pressed)
++            Q_EMIT tabClosed(m_tabs.at(pressed));
++        return;
++    }
++
+     if (m_mousePressed && m_mousePressedIndex == index) {
+         if (event->button() == Qt::LeftButton && index != m_tabs.indexOf(m_selectedSessionId))
+             Q_EMIT tabSelected(m_tabs.at(index));
+@@ -588,6 +663,11 @@
+ 
+ void TabBar::mouseMoveEvent(QMouseEvent *event)
+ {
++    if (const int hovered = tabAt(event->position().x()); Cupertino::on() && hovered != m_hoveredTab) {
++        m_hoveredTab = hovered;
++        update();
++    }
++
+     if (!m_startPos.isNull() && ((event->buttons() & Qt::LeftButton) || (event->buttons() & Qt::MiddleButton))) {
+         int distance = (event->pos() - m_startPos).manhattanLength();
+ 
+@@ -621,7 +701,7 @@
+ {
+     TabBar *eventSource = qobject_cast<TabBar *>(event->source());
+ 
+-    if (eventSource && event->position().toPoint().x() > m_skin->tabBarPosition().x() && event->position().toPoint().x() < m_closeTabButton->x()) {
++    if (eventSource && event->position().toPoint().x() > tabsLeft() && event->position().toPoint().x() < m_closeTabButton->x()) {
+         int index = dropIndex(event->position().toPoint());
+ 
+         if (index == -1)
+@@ -653,7 +733,7 @@
+ 
+     int x = event->position().toPoint().x();
+ 
+-    if (isSameTab(event) || x < m_skin->tabBarPosition().x() || x > m_closeTabButton->x())
++    if (isSameTab(event) || x < tabsLeft() || x > m_closeTabButton->x())
+         event->ignore();
+     else {
+         int targetIndex = dropIndex(event->position().toPoint());
+@@ -701,6 +781,9 @@
+ void TabBar::leaveEvent(QEvent *event)
+ {
+     m_mousePressed = false;
++    m_hoveredTab = -1;
++    if (Cupertino::on())
++        update();
+     drawDropIndicator(-1);
+     event->ignore();
+ 
+@@ -754,7 +837,7 @@
+     m_renamingSessionId = sessionId;
+ 
+     int index = m_tabs.indexOf(sessionId);
+-    int x = index ? m_tabWidths.at(index - 1) : m_skin->tabBarPosition().x();
++    int x = index ? m_tabWidths.at(index - 1) : tabsLeft();
+     int y = m_skin->tabBarPosition().y();
+     int width = m_tabWidths.at(index) - x;
+ 
+@@ -943,7 +1026,7 @@
+     m_startPos.setX(0);
+     m_startPos.setY(0);
+ 
+-    int x = index ? m_tabWidths.at(index - 1) : m_skin->tabBarPosition().x();
++    int x = index ? m_tabWidths.at(index - 1) : tabsLeft();
+     int tabWidth = m_tabWidths.at(index) - x;
+ 
+     QPixmap tab(tabWidth, height());
+@@ -995,7 +1078,7 @@
+     else
+         temp_index = index;
+ 
+-    int x = temp_index ? m_tabWidths.at(temp_index - 1) : m_skin->tabBarPosition().x();
++    int x = temp_index ? m_tabWidths.at(temp_index - 1) : tabsLeft();
+     int tabWidth = m_tabWidths.at(temp_index) - x;
+     int y = m_skin->tabBarPosition().y();
+ 
+@@ -1021,7 +1104,7 @@
+     if (index < 0)
+         return index;
+ 
+-    int x = index ? m_tabWidths.at(index - 1) : m_skin->tabBarPosition().x();
++    int x = index ? m_tabWidths.at(index - 1) : tabsLeft();
+     int tabWidth = m_tabWidths.at(index) - x;
+     int y = m_skin->tabBarPosition().y();
+     m_dropRect = QRect(x, y - height(), tabWidth, height() - y);
+--- a/app/tabbar.h
++++ b/app/tabbar.h
+@@ -27,6 +27,7 @@
+     Q_CLASSINFO("D-Bus Interface", "org.kde.yakuake")
+ 
+ public:
++    void moveNewTabButton();
+     enum InteractiveType {
+         NonInteractive = 0,
+         Interactive = 1,
+@@ -105,7 +106,9 @@
+     void updateToggleMonitorActivityMenu(int sessionId = -1);
+ 
+     int drawTab(int x, int y, int index, QPainter &painter);
+-    void moveNewTabButton();
++
++    int closeButtonAt(const QPoint &pos);
++    int tabsLeft() const;
+ 
+     void startDrag(int index);
+     void drawDropIndicator(int index, bool disabled = false);
+@@ -116,6 +119,7 @@
+     Skin *m_skin = nullptr;
+ 
+     QToolButton *m_newTabButton = nullptr;
++    QPushButton *m_gearButton = nullptr; // the menu, while the title bar is hidden
+     QPushButton *m_closeTabButton = nullptr;
+ 
+     QMenu *m_tabContextMenu = nullptr;
+@@ -131,6 +135,8 @@
+     QHash<int, QString> m_tabTitles;
+     QHash<int, bool> m_tabTitlesSetInteractive;
+     QList<int> m_tabWidths;
++    int m_hoveredTab = -1;
++    int m_closePressed = -1;
+ 
+     int m_selectedSessionId;
+ 
+--- a/app/titlebar.cpp
++++ b/app/titlebar.cpp
+@@ -6,9 +6,11 @@
+ */
+ 
+ #include "titlebar.h"
++#include "cupertino.h"
+ #include "mainwindow.h"
+ #include "skin.h"
+ 
++#include <KActionCollection>
+ #include <KLocalizedString>
+ #include <QFontDatabase>
+ #include <QPushButton>
+@@ -51,6 +53,17 @@
+     m_quitButton->setWhatsThis(xi18nc("@info:whatsthis", "Quits the application."));
+     m_quitButton->setCursor(Qt::ArrowCursor);
+     connect(m_quitButton, SIGNAL(clicked()), mainWindow, SLOT(close()));
++
++    // Red quits like the normal button (it asks first), yellow pulls the window up, green is full screen
++    auto red = new Cupertino::Light(QStringLiteral("close"), xi18nc("@info:tooltip Quits the application", "Quit"), this);
++    connect(red, &QAbstractButton::clicked, mainWindow, &QWidget::close);
++    auto yellow = new Cupertino::Light(QStringLiteral("minimize"), xi18nc("@action", "Open/Retract Yakuake"), this);
++    connect(yellow, &QAbstractButton::clicked, mainWindow, &MainWindow::toggleWindowState);
++    auto green = new Cupertino::Light(QStringLiteral("maximize"), i18nc("@action", "Full Screen"), this);
++    connect(green, &QAbstractButton::clicked, mainWindow, [mainWindow] {
++        mainWindow->actionCollection()->action(QStringLiteral("view-full-screen"))->trigger();
++    });
++    m_lights = {red, yellow, green};
+ }
+ 
+ TitleBar::~TitleBar() = default;
+@@ -71,10 +84,18 @@
+ {
+     resize(width(), m_visible ? m_skin->titleBarBackgroundImage().height() : 0);
+ 
+-    m_focusButton->setStyleSheet(m_skin->titleBarFocusButtonStyleSheet());
+-    m_menuButton->setStyleSheet(m_skin->titleBarMenuButtonStyleSheet());
++    m_focusButton->setStyleSheet(Cupertino::sheet(m_skin->titleBarFocusButtonStyleSheet()));
++    m_menuButton->setStyleSheet(Cupertino::sheet(m_skin->titleBarMenuButtonStyleSheet()));
+     m_quitButton->setStyleSheet(m_skin->titleBarQuitButtonStyleSheet());
+ 
++    const bool cupertino = Cupertino::on();
++    m_quitButton->setVisible(!cupertino);
++    for (int i = 0; i < m_lights.count(); ++i) {
++        m_lights.at(i)->move(7 + i * 20, 3);
++        m_lights.at(i)->setVisible(cupertino);
++    }
++    updateCursor();
++
+     moveButtons();
+ 
+     repaint();
+@@ -112,6 +133,10 @@
+ void TitleBar::paintEvent(QPaintEvent *)
+ {
+     QPainter painter(this);
++    if (Cupertino::on()) {
++        Cupertino::paintTitle(painter, rect(), title(), window()->isActiveWindow());
++        return;
++    }
+     painter.setPen(m_skin->titleBarTextColor());
+ 
+     const QPixmap &backgroundImage = m_skin->titleBarBackgroundImage();
+@@ -140,7 +165,7 @@
+ 
+ void TitleBar::mouseMoveEvent(QMouseEvent *event)
+ {
+-    if (event->buttons() == Qt::LeftButton) {
++    if (event->buttons() == Qt::LeftButton && !Cupertino::on()) {
+         // Dynamic cast needed to use getDesktopGeometry()
+         MainWindow *window = dynamic_cast<MainWindow *>(parent());
+ 
+@@ -168,6 +193,11 @@
+ 
+ void TitleBar::updateMask()
+ {
++    if (Cupertino::on()) {
++        clearMask();
++        return;
++    }
++
+     const QPixmap &leftCornerImage = m_skin->titleBarLeftCornerImage();
+     const QPixmap &rightCornerImage = m_skin->titleBarRightCornerImage();
+ 
+@@ -190,7 +220,7 @@
+ 
+ void TitleBar::updateCursor()
+ {
+-    if (m_mainWindow->m_isFullscreen) {
++    if (m_mainWindow->m_isFullscreen || Cupertino::on()) {
+         unsetCursor();
+     } else {
+         setCursor(Qt::SizeVerCursor);
+@@ -202,6 +232,16 @@
+     m_focusButton->setChecked(checked);
+ }
+ 
++void TitleBar::changeEvent(QEvent *event)
++{
++    if (event->type() == QEvent::ActivationChange && Cupertino::on()) {
++        update();
++        for (QWidget *light : std::as_const(m_lights))
++            light->update();
++    }
++    QWidget::changeEvent(event);
++}
++
+ void TitleBar::enterEvent(QEnterEvent *event)
+ {
+     updateCursor();
+--- a/app/titlebar.h
++++ b/app/titlebar.h
+@@ -43,6 +43,7 @@
+     void paintEvent(QPaintEvent *) override;
+     void mouseMoveEvent(QMouseEvent *) override;
+     void enterEvent(QEnterEvent *event) override;
++    void changeEvent(QEvent *event) override;
+ 
+ private:
+     void moveButtons();
+@@ -54,6 +55,7 @@
+     QPushButton *m_focusButton = nullptr;
+     QPushButton *m_menuButton = nullptr;
+     QPushButton *m_quitButton = nullptr;
++    QList<QWidget *> m_lights;
+ 
+     QString m_title;
+ };

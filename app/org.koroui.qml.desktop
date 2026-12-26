@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KoroUITalgias
+GenericName=Skins
+Comment=Change the whole look of your desktop with one click
+Exec=@KOROUI@
+Icon=korouitalgias
+Categories=Qt;KDE;Settings;DesktopSettings;
+StartupWMClass=org.koroui.qml
+Keywords=skin;theme;look;retro;mac;windows;appearance;

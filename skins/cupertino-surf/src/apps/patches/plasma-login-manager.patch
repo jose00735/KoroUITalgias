@@ -1,0 +1,29 @@
+--- a/src/frontend/greeter/main.cpp
++++ b/src/frontend/greeter/main.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <QCommandLineOption>
+ #include <QCommandLineParser>
++#include <QFileInfo>
+ #include <QGuiApplication>
+ #include <QObject>
+ #include <QQmlContext>
+@@ -79,7 +80,17 @@
+ 
+         window->setResizeMode(QQuickView::SizeRootObjectToView);
+ 
+-        window->setSource(QUrl("qrc:/qt/qml/org/kde/plasma/login/Main.qml"));
++        // Cupertino Surf: use its screen while the theme is installed, and the normal one if that is missing or fails to load
++        QString custom = QStringLiteral("/usr/share/cupertino-surf-login/Main.qml");
++        if (s_testMode) {
++            custom = qEnvironmentVariable("CUPERTINO_SURF_LOGIN", custom);
++        }
++        if (QFileInfo::exists(custom)) {
++            window->setSource(QUrl::fromLocalFile(custom));
++        }
++        if (!window->rootObject()) {
++            window->setSource(QUrl("qrc:/qt/qml/org/kde/plasma/login/Main.qml"));
++        }
+         window->show();
+     }
+ 

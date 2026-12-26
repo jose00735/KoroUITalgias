@@ -1,0 +1,86 @@
+--- a/app/mainwindow.cpp
++++ b/app/mainwindow.cpp
+@@ -1130,6 +1130,10 @@
+ 
+ void MainWindow::setCaption(const QString &caption)
+ {
++    // Cupertino Surf: no " — Application" after the window title
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf")) {
++        QGuiApplication::setApplicationDisplayName(QString());
++    }
+     // Keep a trace of caption to use it in slotModifiedDocumentListChanged()
+     d->mCaption = caption;
+     KXmlGuiWindow::setCaption(caption);
+@@ -1145,6 +1149,12 @@
+ {
+     const QUrl url = d->mContextManager->currentUrl();
+     const QList<QUrl> list = DocumentFactory::instance()->modifiedDocumentList();
++    // Cupertino Surf: only the file name, like Preview
++    if (QIcon::themeName() == QLatin1String("CupertinoSurf") && !url.fileName().isEmpty()) {
++        QGuiApplication::setApplicationDisplayName(QString());
++        setCaption(url.fileName(), list.contains(url));
++        return;
++    }
+     setCaption(caption, list.contains(url));
+ }
+ 
+--- a/lib/waylandgestures/waylandgestures.cpp
++++ b/lib/waylandgestures/waylandgestures.cpp
+@@ -82,17 +82,30 @@
+     m_zoomModifier = 1.0;
+     m_pointerGestures = new PointerGestures();
+     connect(m_pointerGestures, &PointerGestures::activeChanged, this, [this]() {
+-        init();
++        // This is also sent when the connection to the compositor is lost, for example when KWin restarts.
++        // The pointer is gone at that moment and asking for it crashes.
++        if (m_pointerGestures->isActive()) {
++            init();
++        } else {
++            dropPinch();
++        }
+     });
+ }
+ 
+-WaylandGestures::~WaylandGestures()
++void WaylandGestures::dropPinch()
+ {
+-    if (m_pointerGestures) {
+-        m_pointerGestures->release();
+-    }
+     if (m_pinchGesture) {
+         m_pinchGesture->destroy();
++        delete m_pinchGesture;
++        m_pinchGesture = nullptr;
++    }
++}
++
++WaylandGestures::~WaylandGestures()
++{
++    dropPinch();
++    if (m_pointerGestures && m_pointerGestures->isActive()) {
++        m_pointerGestures->release();
+     }
+ }
+ 
+@@ -113,6 +126,7 @@
+         return;
+     }
+ 
++    dropPinch(); // after a reconnection
+     m_pinchGesture = new PinchGesture(m_pointerGestures->get_pinch_gesture(pointer), this);
+ 
+     connect(m_pinchGesture, &PinchGesture::gestureBegin, this, [this]() {
+--- a/lib/waylandgestures/waylandgestures.h
++++ b/lib/waylandgestures/waylandgestures.h
+@@ -46,8 +46,9 @@
+     void pinchZoomChanged(double);
+ 
+ private:
+-    PointerGestures *m_pointerGestures;
+-    PinchGesture *m_pinchGesture;
++    void dropPinch();
++    PointerGestures *m_pointerGestures = nullptr;
++    PinchGesture *m_pinchGesture = nullptr;
+     double m_startZoom;
+     double m_zoomModifier;
+ };

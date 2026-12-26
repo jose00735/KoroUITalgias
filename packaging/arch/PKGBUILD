@@ -1,0 +1,57 @@
+# Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
+# With the Cupertino Surf skin in it, it contains Apple artwork: for your own computers only, do not publish the package.
+pkgname=korouitalgias
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
+arch=(any)
+url='https://github.com/jose00735/KoroUITalgias'
+license=(GPL-3.0-or-later custom)
+depends=(plasma-desktop plasma-workspace plasma5support kdeplasma-addons kwin aurorae kvantum kconfig kde-gtk-config
+         glib2 gtk3 qt6-declarative kirigami layer-shell-qt qt6-quick3d milou plasma-pa plasma-systemmonitor breeze-icons
+         inter-font ttf-hack ffmpegthumbs python python-gobject)
+optdepends=('bluez: Speaker Control for a Samsung Sound Tower'
+            'konsole: runs the steps that need the password, and is styled like Terminal'
+            'dolphin: file manager, styled like Finder'
+            'yakuake: drop-down terminal, green on black glass'
+            'gwenview: image viewer, styled like Preview'
+            'vlc: video player, with the picture filling the window'
+            'discover: App Store and Software Update in the Apple menu'
+            'plasma-login-manager: login screen'
+            'kscreenlocker: lock screen'
+            'base-devel: compile the patched apps'
+            'git: compile the patched apps')
+provides=(cupertino-surf)
+conflicts=(cupertino-surf)
+replaces=(cupertino-surf)
+install=korouitalgias.install
+options=(!strip !debug)
+
+package() {
+  local src to="$pkgdir/usr/share/korouitalgias" s; src=$(realpath "$startdir/../..")
+  install -d "$to"/{app,icons,tools,speaker,skins} "$pkgdir/usr/bin"
+  cp "$src"/app/main.qml "$to/app/"; cp "$src"/icons/*.svg "$to/icons/"; cp "$src/tools/koroui" "$to/tools/"
+  cp "$src/speaker/koroui-speaker" "$to/speaker/"; cp "$src"/{README.md,LICENSE} "$to/"
+  cp -r "$src"/skins/{original,win7} "$to/skins/"
+  s=$to/skins/cupertino-surf; install -d "$s/src/apps" "$s/assets/drop-in"
+  cp -r "$src"/skins/cupertino-surf/{dist,tools,skin.sh,skin.json,install.sh,rollback.sh,README.md} "$s/"
+  [ ! -d "$src/skins/cupertino-surf/previews" ] || cp -r "$src/skins/cupertino-surf/previews" "$s/"
+  cp -r "$src"/skins/cupertino-surf/src/apps/{patches,vlc,kvantum} "$s/src/apps/"
+  [ ! -d "$src/skins/cupertino-surf/assets/drop-in" ] || find "$src/skins/cupertino-surf/assets/drop-in" -maxdepth 1 -type f \( -name 'wallpaper.*' -o -name 'login.*' \) -exec cp {} "$s/assets/drop-in/" \;
+  find "$to" -name __pycache__ -prune -exec rm -r {} +
+  # Programs, and what Plasma finds by itself
+  ln -s /usr/share/korouitalgias/tools/koroui "$pkgdir/usr/bin/koroui"
+  ln -s /usr/share/korouitalgias/speaker/koroui-speaker "$pkgdir/usr/bin/koroui-speaker"
+  install -m755 "$startdir/cupertino-surf.sh" "$pkgdir/usr/bin/cupertino-surf"
+  install -d "$pkgdir/usr/share/plasma/plasmoids"; cp -r "$src/speaker/widget" "$pkgdir/usr/share/plasma/plasmoids/org.koroui.speakercontrol"
+  install -Dm644 "$src/icons/korouitalgias.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/korouitalgias.svg"
+  install -Dm644 "$src/speaker/widget/contents/icons/koroui-speaker.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/koroui-speaker.svg"
+  install -d "$pkgdir"/usr/share/{applications,dbus-1/services,plasma/systemsettings/externalmodules}
+  sed 's#@KOROUI@#koroui#' "$src/app/org.koroui.qml.desktop" > "$pkgdir/usr/share/applications/org.koroui.qml.desktop"
+  sed 's#@KOROUI@#koroui#' "$src/app/korouitalgias-settings.desktop" > "$pkgdir/usr/share/plasma/systemsettings/externalmodules/korouitalgias.desktop"
+  sed 's#@SPEAKER@#/usr/bin/koroui-speaker#' "$src/speaker/org.koroui.Speaker.service" > "$pkgdir/usr/share/dbus-1/services/org.koroui.Speaker.service"
+  install -Dm644 "$startdir/korouitalgias.hook" "$pkgdir/usr/share/libalpm/hooks/korouitalgias.hook"
+  # The sources may be on a disk that does not keep modes
+  find "$pkgdir" -type d -exec chmod 755 {} +; find "$pkgdir" -type f -exec chmod 644 {} +
+  grep -rlIZ '^#!' "$to" "$pkgdir/usr/bin" | xargs -0 chmod 755
+}

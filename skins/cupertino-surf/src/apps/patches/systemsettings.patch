@@ -1,0 +1,217 @@
+--- a/app/cupertinoglass.h
++++ b/app/cupertinoglass.h
+@@ -0,0 +1,121 @@
++// Cupertino Surf: makes one part of a window (the child named "cupertinoSide") see-through, with KWin's blur behind it.
++// The rest of the window keeps its normal background.
++#ifndef CUPERTINO_GLASS_H
++#define CUPERTINO_GLASS_H
++
++#include <KWindowEffects>
++#include <KWindowSystem>
++
++#include <QCoreApplication>
++#include <QEvent>
++#include <QGuiApplication>
++#include <QIcon>
++#include <QPainter>
++#include <QPaintEvent>
++#include <QPointer>
++#include <QTimer>
++#include <QWidget>
++
++class CupertinoGlass : public QObject
++{
++public:
++    static bool wanted()
++    {
++        return QIcon::themeName() == QLatin1String("CupertinoSurf") && KWindowSystem::isPlatformWayland();
++    }
++
++    // Create it before the window is shown for the first time
++    explicit CupertinoGlass(QWidget *window)
++        : QObject(window)
++        , m_window(window)
++    {
++        window->setAttribute(Qt::WA_TranslucentBackground);
++        window->installEventFilter(this);
++        m_later.setSingleShot(true);
++        m_later.setInterval(0);
++        connect(&m_later, &QTimer::timeout, this, [this] {
++            place();
++        });
++        // Nobody says so when blur is switched on or off
++        m_check.setInterval(700);
++        connect(&m_check, &QTimer::timeout, this, [this] {
++            const bool now = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
++            if (now != m_blurs && m_side) {
++                m_blurs = now;
++                QEvent changed(QEvent::PaletteChange);
++                QCoreApplication::sendEvent(m_side, &changed);
++                const auto parts = m_side->findChildren<QWidget *>();
++                for (QWidget *part : parts) {
++                    part->update();
++                }
++                place();
++            }
++        });
++        m_check.start();
++    }
++
++    // The sidebar's color: blue-gray, plain gray while the window is inactive. Solid where nothing can be blurred
++    static QColor color(const QWidget *widget)
++    {
++        const bool dark = QGuiApplication::palette().color(QPalette::Window).lightness() < 128;
++        const bool active = widget->window()->isActiveWindow();
++        QColor side = dark ? (active ? QColor(47, 50, 55) : QColor(44, 44, 46)) : (active ? QColor(221, 227, 234) : QColor(240, 240, 240));
++        if (widget->window()->testAttribute(Qt::WA_TranslucentBackground) && KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind)) {
++            side.setAlpha(dark ? 165 : 170);
++        }
++        return side;
++    }
++
++protected:
++    bool eventFilter(QObject *watched, QEvent *event) override
++    {
++        switch (event->type()) {
++        case QEvent::Paint:
++            if (watched == m_window) {
++                QPainter painter(m_window);
++                painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().subtracted(side()));
++                painter.fillRect(m_window->rect(), m_window->palette().color(QPalette::Window));
++            }
++            break;
++        case QEvent::Resize:
++        case QEvent::Move:
++        case QEvent::Show:
++        case QEvent::Hide:
++        case QEvent::LayoutRequest:
++            m_later.start();
++            break;
++        default:
++            break;
++        }
++        return false;
++    }
++
++private:
++    QRect side() const
++    {
++        return m_side && m_side->isVisible() && m_side->window() == m_window ? QRect(m_side->mapTo(m_window, QPoint(0, 0)), m_side->size()) : QRect();
++    }
++    void place()
++    {
++        if (!m_side) {
++            m_side = m_window->findChild<QWidget *>(QStringLiteral("cupertinoSide"));
++            // Its parents move it, when a panel is resized for example
++            for (QWidget *w = m_side; w && w != m_window; w = w->parentWidget()) {
++                w->installEventFilter(this);
++            }
++        }
++        if (m_window->windowHandle() && m_window->isVisible()) {
++            const QRect now = side();
++            KWindowEffects::enableBlurBehind(m_window->windowHandle(), !now.isEmpty(), now);
++            m_window->update();
++        }
++    }
++
++    QWidget *const m_window;
++    QPointer<QWidget> m_side;
++    QTimer m_later;
++    QTimer m_check;
++    bool m_blurs = false;
++};
++
++#endif
+--- a/app/qml/CategoriesPage.qml
++++ b/app/qml/CategoriesPage.qml
+@@ -17,6 +17,9 @@
+     readonly property bool searchMode: searchField.text.length > 0
+ 
+     Kirigami.Theme.colorSet: Kirigami.Theme.View
++    background: Rectangle {
++        color: cupertinoSide ?? Kirigami.Theme.backgroundColor
++    }
+     Kirigami.Theme.inherit: false
+ 
+     header: Kirigami.AbstractApplicationHeader {
+--- a/app/qml/SideBarItem.qml
++++ b/app/qml/SideBarItem.qml
+@@ -12,6 +12,8 @@
+ Kirigami.ApplicationItem {
+     id: root
+ 
++    color: cupertinoSide ? "transparent" : Kirigami.Theme.backgroundColor
++
+     implicitWidth: wideScreen ? Kirigami.Units.gridUnit * 30 :  Kirigami.Units.gridUnit * 15
+     wideScreen: pageStack.depth > 1 && systemsettings.width > Kirigami.Units.gridUnit * 70
+ 
+--- a/app/qml/SubCategoryPage.qml
++++ b/app/qml/SubCategoryPage.qml
+@@ -19,6 +19,9 @@
+     title: systemsettings.subCategoryModel.title
+ 
+     Kirigami.Theme.colorSet: Kirigami.Theme.View
++    background: Rectangle {
++        color: cupertinoSide ?? Kirigami.Theme.backgroundColor
++    }
+     Kirigami.Theme.inherit: false
+ 
+     header: Kirigami.AbstractApplicationHeader {
+--- a/app/SettingsBase.cpp
++++ b/app/SettingsBase.cpp
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include "SettingsBase.h"
++#include "cupertinoglass.h"
+ #include "ModuleView.h"
+ #include "SidebarMode.h"
+ #include "kcmmetadatahelpers.h"
+@@ -42,6 +43,10 @@
+     , m_actionCollection(new KActionCollection(this))
+     , m_helpMenu(new KHelpMenu(this))
+ {
++    if (CupertinoGlass::wanted()) {
++        new CupertinoGlass(this); // the see-through sidebar
++    }
++
+     // Prepare the view area
+     stackedWidget = new QStackedWidget(this);
+     setCentralWidget(stackedWidget);
+--- a/app/SidebarMode.cpp
++++ b/app/SidebarMode.cpp
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include "SidebarMode.h"
++#include "cupertinoglass.h"
+ 
+ #include "MenuItem.h"
+ #include "MenuModel.h"
+@@ -597,6 +598,14 @@
+     d->quickWidget = new QQuickWidget(d->engine.get(), d->mainWidget);
+     d->quickWidget->quickWindow()->setTitle(i18n("Sidebar"));
+     d->quickWidget->setResizeMode(QQuickWidget::SizeRootObjectToView);
++    // Cupertino Surf: the see-through sidebar. Without that theme the color is not set and nothing changes
++    d->quickWidget->rootContext()->setContextProperty(QStringLiteral("cupertinoSide"), QVariant());
++    if (CupertinoGlass::wanted()) {
++        d->quickWidget->setObjectName(QStringLiteral("cupertinoSide"));
++        d->quickWidget->setAttribute(Qt::WA_TranslucentBackground);
++        d->quickWidget->setClearColor(Qt::transparent);
++        d->quickWidget->rootContext()->setContextProperty(QStringLiteral("cupertinoSide"), CupertinoGlass::color(d->quickWidget));
++    }
+ 
+     d->quickWidget->rootContext()->setContextProperty(QStringLiteral("systemsettings"), this);
+ 
+@@ -686,6 +695,11 @@
+ 
+ bool SidebarMode::eventFilter(QObject *watched, QEvent *event)
+ {
++    if (watched == d->quickWidget && d->quickWidget->objectName() == QLatin1String("cupertinoSide")
++        && (event->type() == QEvent::ActivationChange || event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate
++            || event->type() == QEvent::PaletteChange || event->type() == QEvent::Show)) {
++        d->quickWidget->rootContext()->setContextProperty(QStringLiteral("cupertinoSide"), CupertinoGlass::color(d->quickWidget));
++    }
+     if (watched != d->quickWidget && watched != d->mainWidget) {
+         return QObject::eventFilter(watched, event);
+     }

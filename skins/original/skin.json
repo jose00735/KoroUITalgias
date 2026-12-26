@@ -1,0 +1,18 @@
+{
+  "id": "original",
+  "name": "Your own desktop",
+  "subtitle": "As it was before the first skin",
+  "status": "ready",
+  "colors": [
+    "#4b5563",
+    "#1f2937"
+  ],
+  "variants": [],
+  "parts": [
+    {
+      "id": "desktop",
+      "name": "Everything back",
+      "text": "Your panels, colors, icons, fonts, pointer and window frames return exactly as they were saved before the first skin"
+    }
+  ]
+}

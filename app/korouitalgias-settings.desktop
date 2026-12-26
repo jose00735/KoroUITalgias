@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KoroUITalgias
+Comment=Change the whole look of your desktop with one click
+Exec=@KOROUI@
+Icon=korouitalgias
+Categories=Qt;KDE;Settings;
+X-KDE-System-Settings-Parent-Category=appearance
+X-KDE-ServiceTypes=SystemSettingsExternalApp
+X-KDE-ParentApp=systemsettings
+X-KDE-Weight=5
+X-KDE-Keywords=skin,theme,look,retro,mac,windows

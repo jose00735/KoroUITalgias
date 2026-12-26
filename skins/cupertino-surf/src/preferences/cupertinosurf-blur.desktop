@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Blur
+Comment=How strongly menus, panels and see-through windows blur what is behind them
+Exec=env QT_QUICK_CONTROLS_STYLE=org.kde.desktop qml6 --apptype widget @DIR@/blur.qml
+Icon=cupertino-blur
+Categories=Qt;KDE;Settings;
+X-KDE-System-Settings-Parent-Category=appearance
+X-KDE-ServiceTypes=SystemSettingsExternalApp
+X-KDE-ParentApp=systemsettings
+X-KDE-Weight=35
+X-KDE-Keywords=blur,transparency,translucent,glass,frosted,effects,cupertino

@@ -1,0 +1,36 @@
+[Description]
+Skin=Cupertino Surf
+Author=Cupertino Surf
+Icon=/icon.svg
+
+[Tabs]
+x=24
+y=0
+red=40
+green=40
+blue=40
+selected_text_bold=false
+separator_image=/tabs/line.svg
+selected_background=/tabs/selected.svg
+selected_left_corner=/tabs/line.svg
+selected_right_corner=/tabs/line.svg
+unselected_background=/tabs/back.svg
+
+[Background]
+back_image=/tabs/back.svg
+left_corner=/tabs/corner.svg
+right_corner=/tabs/corner.svg
+
+[PlusButton]
+x=0
+y=0
+up_image=/tabs/add_up.svg
+over_image=/tabs/add_down.svg
+down_image=/tabs/add_down.svg
+
+[MinusButton]
+x=24
+y=0
+up_image=/tabs/close_up.svg
+over_image=/tabs/close_down.svg
+down_image=/tabs/close_down.svg

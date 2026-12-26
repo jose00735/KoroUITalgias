@@ -1,0 +1,14 @@
+# Artwork of others is downloaded or made on your own computer, never committed
+skins/*/assets/*
+!skins/*/assets/drop-in/
+skins/*/assets/drop-in/*
+!skins/*/assets/drop-in/README.md
+skins/*/dist/
+skins/*/previews/
+skins/*/preview/
+# Built
+packaging/old/
+packaging/arch/pkg/
+packaging/arch/src/
+*.pkg.tar.*
+__pycache__/

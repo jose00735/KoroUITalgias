@@ -1,0 +1,12 @@
+{
+  "id": "win7",
+  "name": "Windows 7",
+  "subtitle": "Aero glass, 2009",
+  "status": "upcoming",
+  "colors": [
+    "#3f8fd6",
+    "#0c3f7a"
+  ],
+  "variants": [],
+  "parts": []
+}

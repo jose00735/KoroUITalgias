@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Talks to a Samsung Sound Tower (MX-T50 and relatives) over its private Bluetooth serial channel.
+
+A port of KorIoT's samsung-spp driver (github.com/jose00735/KorIoT, core/driver/samsungspp). It offers the speaker on
+the session bus as org.koroui.Speaker; the Speaker Control widget uses that. The bus starts it when it is first needed.
+It only connects while the speaker is already connected to this computer, so it never takes it away from a phone or TV.
+
+    koroui-speaker            run the service
+    koroui-speaker show       what the speaker says about itself
+    koroui-speaker set KEY VALUE   volume 0-50, step -5..5, mute|bass on|off, light 1-5, colour rrggbb, effect NAME, key NAME
+"""
+import os, queue, re, socket, sys, threading, time
+
+from gi.repository import Gio, GLib
+
+NAME, PATH = "org.koroui.Speaker", "/org/koroui/Speaker"
+LIGHTS = (1, 2, 3, 4, 5, 7)
+EFFECTS = {"off": 1, "noise": 2, "filter": 3, "crush": 4, "chorus": 5, "wah": 6}
+KEYS = {"play_pause": 0x11, "next": 0x12, "previous": 0x13}
+POWER_OFF, UP, DOWN, MUTE = 0x01, 0x0F, 0x10, 0x14
+XML = """<node><interface name="org.koroui.Speaker">
+  <method name="SetVolume"><arg type="i" direction="in"/></method>
+  <method name="StepVolume"><arg type="i" direction="in"/></method>
+  <method name="SetMuted"><arg type="b" direction="in"/></method>
+  <method name="SetBass"><arg type="b" direction="in"/></method>
+  <method name="SetLight"><arg type="i" direction="in"/></method>
+  <method name="SetColour"><arg type="s" direction="in"/></method>
+  <method name="SetEffect"><arg type="s" direction="in"/></method>
+  <method name="Press"><arg type="s" direction="in"/></method>
+  <method name="PowerOff"/><method name="Refresh"/>
+  <property name="Paired" type="b" access="read"/><property name="Connected" type="b" access="read"/>
+  <property name="Name" type="s" access="read"/><property name="Volume" type="i" access="read"/>
+  <property name="VolumeMax" type="i" access="read"/><property name="Muted" type="b" access="read"/>
+  <property name="Bass" type="b" access="read"/><property name="Light" type="i" access="read"/>
+  <property name="Colour" type="s" access="read"/><property name="Effect" type="s" access="read"/>
+  <property name="Problem" type="s" access="read"/>
+</interface></node>"""
+
+
+# ---- Frames: 00 BB type seq length(2) payload sum. The speaker leaves the last payload byte out of its own sums
+def total(kind, seq, payload, count):
+    return (kind + seq + (count >> 8) + (count & 255) + sum(payload)) & 255
+
+
+def encode(kind, seq, payload):
+    n = len(payload)
+    return bytes([0, 0xBB, kind, seq, n >> 8, n & 255]) + payload + bytes([total(kind, seq, payload, n)])
+
+
+class Decoder:
+    def __init__(self):
+        self.data = b""
+
+    def feed(self, more):
+        self.data += more
+        found = []
+        while True:
+            start = self.data.find(b"\0\xbb")
+            if start < 0:
+                self.data = self.data[-1:] if self.data.endswith(b"\0") else b""
+                return found
+            d = self.data = self.data[start:]
+            if len(d) < 7:
+                return found
+            n = d[4] << 8 | d[5]
+            if n <= 1024 and len(d) < 7 + n:
+                return found
+            payload = d[6:6 + n]
+            if n > 1024 or d[6 + n] not in (total(d[2], d[3], payload, n), total(d[2], d[3], payload[:-1], n)):
+                self.data = d[1:]  # not a frame after all
+                continue
+            found.append((d[2], d[3], payload))
+            self.data = d[7 + n:]
+
+
+def decode(p):
+    """What a message says, as properties"""
+    if len(p) >= 3 and p[0] == 0x41:
+        if p[1] == 1:
+            return {"Volume": p[2]}
+        if p[1] == 4:
+            return {"Bass": p[2] == 0}
+        if p[1] == 7:
+            return {"Muted": p[2] == 1}
+    if len(p) >= 3 and p[0] == 0x51 and p[1] == 3:
+        return {"Light": p[2]}
+    return {}
+
+
+class Speaker:
+    """The link. Orders are carried out one after another in a thread of their own"""
+
+    def __init__(self, changed):
+        self.changed = changed  # called with a dict of properties, from any thread
+        self.state = {}
+        self.link = None
+        self.seq = 0
+        self.target = None      # the volume still to be reached; the last one asked for wins
+        self.orders = queue.Queue()
+        self.news = threading.Condition()
+        self.acks = set()
+        self.reports = 0
+        threading.Thread(target=self.work, daemon=True).start()
+
+    def tell(self, **values):
+        self.state.update(values)
+        self.changed(values)
+
+    def open(self, dial):
+        """Runs in its own thread until the link ends"""
+        try:
+            link = dial()
+        except OSError as e:
+            self.tell(Connected=False, Problem="busy" if e.errno in (16, 104, 111, 112) else "link")
+            return False
+        self.link = link
+        self.tell(Connected=True, Problem="")
+        self.orders.put(self.hello)
+        frames = Decoder()
+        try:
+            while data := link.recv(512):
+                for kind, seq, payload in frames.feed(data):
+                    self.heard(kind, seq, payload)
+        except OSError:
+            pass
+        self.link = None
+        link.close()
+        with self.news:
+            self.news.notify_all()
+        self.target = None
+        self.tell(Connected=False)
+        return True
+
+    def heard(self, kind, seq, payload):
+        with self.news:
+            if kind == 0:
+                self.acks.add(seq)
+            else:
+                values = decode(payload)
+                if "Volume" in values and values["Volume"] > self.state.get("VolumeMax", 50):
+                    values["VolumeMax"] = values["Volume"]
+                if values:
+                    self.state.update(values)
+                    self.reports += 1
+                    self.changed(values)
+            self.news.notify_all()
+
+    def send(self, *payload):
+        link = self.link
+        if not link:
+            return False
+        with self.news:
+            self.seq = seq = self.seq % 255 + 1
+            self.acks.discard(seq)
+            try:
+                link.sendall(encode(1, seq, bytes(payload)))
+            except OSError:
+                return False
+            return self.news.wait_for(lambda: seq in self.acks or not self.link, 1.5) and seq in self.acks
+
+    def work(self):
+        while True:
+            order = self.orders.get()
+            try:
+                order()
+            except Exception as e:  # one bad order must not end the service
+                print("koroui-speaker:", e, file=sys.stderr)
+
+    # ---- Orders
+    def hello(self):
+        self.send(0x01)
+        self.send(0x04)
+        self.refresh()
+
+    def refresh(self):
+        for ask in ((0x52, 3), (0x42, 1), (0x42, 4), (0x42, 7), (0x52, 1)):
+            self.send(*ask)
+
+    def volume(self):
+        """There is no "set to n", so press the volume keys until the speaker reports the wanted step"""
+        silent = 0
+        while self.link and self.target is not None and silent < 3:
+            now = self.state.get("Volume")
+            if now is None:
+                before = self.reports
+                self.send(0x42, 1)
+            elif now == self.target:
+                break
+            else:
+                before = self.reports
+                self.send(0x70, UP if now < self.target else DOWN)
+            with self.news:
+                self.news.wait_for(lambda: self.state.get("Volume") != now or not self.link, 0.4)
+            silent = silent + 1 if self.state.get("Volume") == now else 0
+        self.target = None
+        self.tell(Volume=self.state.get("Volume", 0))
+
+    def set_volume(self, n):
+        n = max(0, min(int(n), self.state.get("VolumeMax", 50)))
+        waiting, self.target = self.target is not None, n
+        if not waiting:
+            self.orders.put(self.volume)
+
+    def set_muted(self, on):
+        if self.state.get("Muted") != on:
+            self.send(0x70, MUTE)
+            self.send(0x42, 7)
+
+    def set_bass(self, on):
+        if self.send(0x40, 4, 0, 0 if on else 1):
+            self.tell(Bass=on)
+
+    def set_light(self, mode):
+        if mode in LIGHTS and self.send(0x50, 3, mode):
+            self.tell(Light=mode)
+
+    def set_colour(self, colour):
+        if not re.fullmatch("[0-9a-fA-F]{6}", colour):
+            return
+        self.set_light(7)
+        if self.send(0x60, 2, *bytes.fromhex(colour)):
+            self.tell(Colour=colour.lower())
+
+    def set_effect(self, name):
+        if name in EFFECTS and self.send(0x40, 5, 1, EFFECTS[name], 1 if name == "off" else 0x15):
+            self.tell(Effect=name)
+
+    def press(self, key):
+        if key in KEYS:
+            self.send(0x70, KEYS[key])
+
+    def power_off(self):
+        self.send(0x70, POWER_OFF)
+
+
+class Finder:
+    """Watches BlueZ and opens the link while the speaker is connected"""
+
+    def __init__(self, speaker):
+        self.speaker = speaker
+        self.busy = False
+        self.again = 0
+        self.test = os.environ.get("KOROUI_SPEAKER_TEST")  # a socket of tests/fake-speaker.py instead of Bluetooth
+        if not self.test:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            for signal in ("PropertiesChanged", "InterfacesAdded", "InterfacesRemoved"):
+                self.bus.signal_subscribe("org.bluez", None, signal, None, None, 0, lambda *a: self.soon(700))
+        self.look()
+
+    def soon(self, wait):
+        if self.again:
+            GLib.source_remove(self.again)
+        self.again = GLib.timeout_add(wait, self.look)
+
+    def look(self):
+        self.again = 0
+        mac = name = None
+        connected = False
+        if self.test:
+            mac, name, connected = "test", "MX-T50", os.path.exists(self.test)
+        else:
+            try:
+                objects = self.bus.call_sync("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                                             None, None, 0, 3000).unpack()[0]
+            except GLib.Error:
+                objects = {}
+            for interfaces in objects.values():
+                d = interfaces.get("org.bluez.Device1", {})
+                if d.get("Paired") and re.search(r"MX-T\d", d.get("Name", "")) and (not mac or d.get("Connected")):
+                    mac, name, connected = d["Address"], d.get("Alias") or d["Name"], d.get("Connected", False)
+        shown = re.sub(r"^\[AV\] *", "", name or "")
+        if (bool(mac), shown) != (self.speaker.state.get("Paired"), self.speaker.state.get("Name")):
+            self.speaker.tell(Paired=bool(mac), Name=shown)
+        if connected and not self.busy and not self.speaker.link:
+            self.busy = True
+            threading.Thread(target=self.run, args=(mac,), daemon=True).start()
+        elif self.test and not connected:
+            self.soon(1000)
+        return False
+
+    def run(self, mac):
+        worked = self.speaker.open(lambda: self.dial(mac))
+        self.busy = False
+        GLib.idle_add(self.soon, 3000 if worked else 20000)
+
+    def dial(self, mac):
+        if self.test:
+            s = socket.socket(socket.AF_UNIX)
+            s.connect(self.test)
+            return s
+        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        s.settimeout(15)
+        try:
+            s.connect((mac, 2))  # the serial service "GAIA" is on channel 2
+        except OSError:
+            s.close()
+            raise
+        s.settimeout(None)
+        return s
+
+
+TYPES = {"Paired": "b", "Connected": "b", "Muted": "b", "Bass": "b", "Volume": "i", "VolumeMax": "i", "Light": "i",
+         "Name": "s", "Colour": "s", "Effect": "s", "Problem": "s"}
+
+
+def service():
+    loop = GLib.MainLoop()
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    values = {k: {"b": False, "i": 0, "s": ""}[t] for k, t in TYPES.items()} | {"VolumeMax": 50, "Volume": -1, "Effect": "off"}
+
+    def changed(new):
+        def go():
+            fresh = {k: v for k, v in new.items() if values.get(k) != v}
+            # The slider follows the speaker, but not while it is still on its way to a new volume
+            if "Volume" in fresh and speaker.target is not None:
+                del fresh["Volume"]
+            if fresh:
+                values.update(fresh)
+                bus.emit_signal(None, PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged", GLib.Variant(
+                    "(sa{sv}as)", (NAME, {k: GLib.Variant(TYPES[k], v) for k, v in fresh.items()}, [])))
+        GLib.idle_add(go)
+
+    speaker = Speaker(changed)
+    speaker.state["VolumeMax"] = 50
+
+    def call(_bus, _who, _path, _iface, method, args, answer):
+        a = args.unpack()
+        if method == "SetVolume":
+            speaker.set_volume(a[0])
+        elif method == "StepVolume":
+            now = speaker.target if speaker.target is not None else speaker.state.get("Volume")
+            if now is not None:
+                speaker.set_volume(now + a[0])
+        elif method == "Refresh":
+            finder.soon(0)
+            speaker.orders.put(speaker.refresh)
+        else:
+            order = {"SetMuted": speaker.set_muted, "SetBass": speaker.set_bass, "SetLight": speaker.set_light, "SetEffect": speaker.set_effect,
+                     "SetColour": speaker.set_colour, "Press": speaker.press, "PowerOff": speaker.power_off}[method]
+            speaker.orders.put(lambda: order(*a))
+        answer.return_value(None)
+
+    bus.register_object(PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], call,
+                        lambda _b, _w, _p, _i, name: GLib.Variant(TYPES[name], values[name]), None)
+    Gio.bus_own_name_on_connection(bus, NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE, None, lambda *a: loop.quit())
+    finder = Finder(speaker)
+    loop.run()
+
+
+def client(args):
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+
+    def ask(iface, method, args=None):
+        return bus.call_sync(NAME, PATH, iface, method, args, None, 0, 5000)
+
+    if args[0] == "show":
+        for _ in range(20):  # it may just have been started
+            v = ask("org.freedesktop.DBus.Properties", "GetAll", GLib.Variant("(s)", (NAME,))).unpack()[0]
+            if (v["Connected"] and v["Volume"] >= 0) or v["Problem"]:
+                break
+            time.sleep(0.2)
+        for k in TYPES:
+            print("%-10s %s" % (k, v[k]))
+        return
+    key, value = args[1], args[2]
+    method, sig, v = {
+        "volume": lambda: ("SetVolume", "(i)", int(value)), "step": lambda: ("StepVolume", "(i)", int(value)),
+        "mute": lambda: ("SetMuted", "(b)", value == "on"), "bass": lambda: ("SetBass", "(b)", value == "on"),
+        "light": lambda: ("SetLight", "(i)", int(value)), "colour": lambda: ("SetColour", "(s)", value),
+        "effect": lambda: ("SetEffect", "(s)", value), "key": lambda: ("Press", "(s)", value)}[key]()
+    ask(NAME, method, GLib.Variant(sig, (v,)))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        service()
+    elif sys.argv[1] == "show" or (sys.argv[1] == "set" and len(sys.argv) == 4):
+        try:
+            client(sys.argv[1:])
+        except (KeyError, ValueError, GLib.Error) as e:
+            sys.exit("koroui-speaker: %s" % (e.message if isinstance(e, GLib.Error) else "I do not know %s" % e))
+    else:
+        sys.exit(__doc__)

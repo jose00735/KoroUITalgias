@@ -1,0 +1,199 @@
+# Shared by install.sh and rollback.sh
+ID=CupertinoSurf; LNF=org.cupertinosurf.desktop
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}; DATA=${XDG_DATA_HOME:-$HOME/.local/share}; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/cupertino-surf
+CONFIGS=(kdeglobals kwinrc plasmarc kcminputrc ksplashrc auroraerc plasmashellrc plasma-org.kde.plasma.desktop-appletsrc kdedefaults Kvantum/kvantum.kvconfig gtk-3.0 gtk-4.0 xsettingsd)
+PARTS=("aurorae/themes/$ID" "aurorae/themes/${ID}Dark" "plasma/desktoptheme/${ID}Dark" "plasma/look-and-feel/org.cupertinosurf.dark" "color-schemes/${ID}Dark.colors" "themes/${ID}Dark" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "themes/$ID" "kwin/tabbox/$ID" "kwin/effects/cupertinosurf_cube" "plasma/plasmoids/org.cupertinosurf.applemenu" "plasma/plasmoids/org.cupertinosurf.dock" "plasma/plasmoids/org.cupertinosurf.spotlight")
+die() { echo "$*" >&2; exit 1; }
+BLUR=10 # normal blur strength, 0 to 15
+QD=$(command -v qdbus6 || echo /usr/lib/qt6/bin/qdbus)
+gtk_theme() { timeout 5 "$QD" org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.gtkTheme 2>/dev/null; }
+set_gtk() { timeout 5 "$QD" org.kde.GtkConfig /GtkConfig org.kde.GtkConfig.setGtkTheme "$1" >/dev/null 2>&1 || true; }
+reload_kwin() { timeout 5 "$QD" org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true; }
+# KWin only starts or stops effects when told to, so match the running ones to kwinrc
+sync_effects() {
+  local e want
+  for e in magiclamp:false squash:true slideback:false morphingpopups:true blur:true slide:true cupertinosurf_cube:false; do
+    want=$(kreadconfig6 --file kwinrc --group Plugins --key "${e%:*}Enabled" --default "${e#*:}")
+    if [ "$want" = true ]; then want=loadEffect; else want=unloadEffect; fi
+    timeout 5 "$QD" org.kde.KWin /Effects "org.kde.kwin.Effects.$want" "${e%:*}" >/dev/null 2>&1 || true
+  done
+}
+save_cursor() { [ -f "$STATE/cursor" ] || kreadconfig6 --file kcminputrc --group Mouse --key cursorTheme --default breeze_cursors > "$STATE/cursor"; }
+# Pointer, minimize effect and app switcher
+apply_feel() {
+  # The pointer settings page does not look in ~/.local/share/icons
+  mkdir -p "$HOME/.icons"; ln -sfn "$DATA/icons/${ID}Pointer" "$HOME/.icons/${ID}Pointer"
+  plasma-apply-cursortheme "${ID}Pointer" >/dev/null 2>&1 || kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme "${ID}Pointer"
+  p() { kwriteconfig6 --file kwinrc --group Plugins --type bool --key "$1Enabled" "$2"; }
+  p magiclamp true; p squash false; p slideback false; p morphingpopups false; [ -f "$STATE/blur" ] || p blur true; p slide false; p cupertinosurf_cube true
+  kwriteconfig6 --file kwinrc --group Effect-magiclamp --key AnimationDuration 350
+  kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "$ID"
+  reload_kwin; sync_effects; apply_desktops
+}
+# Three desktops, with Ctrl+Alt+Left and Right as extra keys to switch. Done once, so later changes of yours stay
+VDM="org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager"
+desktop_ids() { busctl --user --timeout=5 --json=short get-property $VDM desktops 2>/dev/null | grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' || true; }
+KEYS="org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel"
+desktop_key() { local n="Switch One Desktop to the $2"; busctl --user --timeout=5 call $KEYS "$1" "$3" 4 kwin "$n" KWin "$n" "${@:4}" 2>/dev/null; }
+apply_desktops() {
+  local before n side code old
+  [ ! -f "$STATE/desktops" ] || return 0
+  before=$(desktop_ids); n=$(grep -c . <<< "$before" || true)
+  [ "$n" -gt 0 ] || { echo "KWin does not answer, so the number of desktops was not changed."; return 0; }
+  mkdir -p "$STATE"
+  echo "wrap $(busctl --user --timeout=5 get-property $VDM navigationWrappingAround | cut -d' ' -f2)" > "$STATE/desktops"
+  busctl --user --timeout=5 set-property $VDM navigationWrappingAround b true || true
+  while [ "$n" -lt 3 ]; do busctl --user --timeout=5 call $VDM createDesktop us "$n" "" >/dev/null || break; n=$((n+1)); done
+  desktop_ids | grep -vxF "$before" | sed 's/^/desktop /' >> "$STATE/desktops" || true
+  for side in Left:218103826 Right:218103828; do
+    code=${side#*:}; side=${side%:*}
+    old=$(desktop_key shortcut "$side" as) || continue   # "ai COUNT KEY..."
+    old=${old#ai }; echo "key $side $old" >> "$STATE/desktops"
+    case " $old " in *" $code "*) continue;; esac
+    set -- $old; shift
+    desktop_key setForeignShortcut "$side" asai $(($# + 1)) $code "$@" >/dev/null || true
+  done
+}
+restore_desktops() {
+  [ -f "$STATE/desktops" ] || return 0
+  local what a b
+  while read -r what a b; do
+    case $what in
+      wrap) busctl --user --timeout=5 set-property $VDM navigationWrappingAround b "$a";;
+      desktop) busctl --user --timeout=5 call $VDM removeDesktop s "$a";;
+      key) desktop_key setForeignShortcut "$a" asai $b;;
+    esac >/dev/null 2>&1 </dev/null || true
+  done < "$STATE/desktops"
+}
+# The mode in use, from the colour scheme
+theme_mode() { case "$(kreadconfig6 --file kdeglobals --group General --key ColorScheme)" in "${ID}Dark") echo dark;; *) echo light;; esac; }
+notify() { dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange "int32:$1" int32:0 2>/dev/null || true; }
+# Everything that differs between light and dark
+apply_mode() {
+  local n=$ID style=kvantum lnf=$LNF prefer=default profile=CupertinoBasic v
+  if [ "$1" = dark ]; then n=${ID}Dark style=kvantum-dark lnf=org.cupertinosurf.dark prefer=prefer-dark profile=CupertinoPro; fi
+  mkdir -p "$STATE"; [ -f "$STATE/gtk-prefer" ] || gsettings get org.gnome.desktop.interface color-scheme > "$STATE/gtk-prefer" 2>/dev/null || true
+  kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage "$lnf"
+  kwriteconfig6 --file ksplashrc --group KSplash --key Theme "$lnf"
+  plasma-apply-colorscheme "$n" >/dev/null || true
+  # The style's name differs between the two, so open apps load the other one when told
+  kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle "$style"; notify 2; notify 0
+  plasma-apply-desktoptheme "$n" >/dev/null || true
+  kwriteconfig6 --file auroraerc --group "$n" --key BorderSize 0
+  kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme "__aurorae__svg__$n"; reload_kwin
+  setk konsolerc "Desktop Entry" DefaultProfile "$profile.profile"
+  if [ -f "$CFG/gtk-4.0/gtk.css" ]; then sed -i "s#/themes/$ID\(Dark\)\?/gtk-4.0/#/themes/$n/gtk-4.0/#" "$CFG/gtk-4.0/gtk.css"; fi
+  set_gtk "$n"
+  for v in 3 4; do kwriteconfig6 --file "$CFG/gtk-$v.0/settings.ini" --group Settings --key gtk-theme-name "$n"; done
+  gsettings set org.gnome.desktop.interface gtk-theme "$n" 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface color-scheme "$prefer" 2>/dev/null || true
+}
+# setk FILE GROUP KEY VALUE [TYPE]: change one app setting and remember what it was, so rollback restores just that
+setk() {
+  local id="$1	$2	$3" old; touch "$STATE/keys"
+  if ! grep -qF "$id	" "$STATE/keys"; then old=$(kreadconfig6 --file "$1" --group "$2" --key "$3" --default __unset__); printf '%s\t%s\n' "$id" "$old" >> "$STATE/keys"; fi
+  kwriteconfig6 --file "$1" --group "$2" --key "$3" ${5:+--type "$5"} "$4"
+}
+restore_keys() {
+  [ -f "$STATE/keys" ] || return 0
+  local f g k old
+  while IFS=$'\t' read -r f g k old; do
+    if [ "$old" = __unset__ ]; then kwriteconfig6 --file "$f" --group "$g" --key "$k" --delete ""; else kwriteconfig6 --file "$f" --group "$g" --key "$k" "$old"; fi
+  done < "$STATE/keys"
+}
+# put SOURCE TARGET: copy one file into the data folder, keeping any file of yours that was there
+put() {
+  mkdir -p "$STATE/data/$(dirname "$2")" "$DATA/$(dirname "$2")"; touch "$STATE/files"
+  if ! grep -qxF "$2" "$STATE/files"; then [ ! -e "$DATA/$2" ] || cp -a "$DATA/$2" "$STATE/data/$2"; echo "$2" >> "$STATE/files"; fi
+  cp "$1" "$DATA/$2"
+}
+restore_files() {
+  [ -f "$STATE/files" ] || return 0
+  local f
+  while IFS= read -r f; do
+    rm -f "${DATA:?}/$f"; if [ -e "$STATE/data/$f" ]; then cp -a "$STATE/data/$f" "$DATA/$f"; else rmdir -p --ignore-fail-on-non-empty "$DATA/$(dirname "$f")" 2>/dev/null || true; fi
+  done < "$STATE/files"
+}
+# Toolbars, Terminal profiles and System Preferences
+apply_apps() {
+  local f a
+  while IFS= read -r f; do put "$here/dist/apps/$f" "$f"; done < <(cd "$here/dist/apps" && find konsole kxmlgui5 yakuake fonts -type f)
+  # Shut down dialog and volume pop-up. The unit file's path must match where the data folder really is
+  while IFS= read -r f; do put "$here/dist/extras/$f" "$f"; done < <(cd "$here/dist/extras" && find . -type f -printf '%P\n')
+  # The lock screen uses the background of the login screen
+  f=$(ls "$here"/assets/drop-in/login.* 2>/dev/null | head -1 || true); put "${f:-$here/dist/login.png}" plasma/shells/org.cupertinosurf.shell/contents/lockscreen/background
+  sed -i "s#%h/@REL@/#$DATA/#" "$DATA/systemd/user/plasma-plasmashell.service.d/cupertino-surf.conf"
+  systemctl --user daemon-reload 2>/dev/null || true; busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+  put "$here/tools/mode.sh" cupertino-surf/mode.sh; put "$here/tools/common.sh" cupertino-surf/common.sh; chmod +x "$DATA/cupertino-surf/mode.sh"
+  put "$here/dist/apps/preferences/main.qml" cupertino-surf/preferences/main.qml; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/cupertino-surf/preferences/main.qml"
+  put "$here/tools/blur.sh" cupertino-surf/blur.sh; chmod +x "$DATA/cupertino-surf/blur.sh"
+  put "$here/dist/apps/preferences/blur.qml" cupertino-surf/preferences/blur.qml; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/cupertino-surf/preferences/blur.qml"
+  # KDE's System Settings lists this one under Appearance
+  put "$here/dist/apps/preferences/cupertinosurf-blur.desktop" plasma/systemsettings/externalmodules/cupertinosurf-blur.desktop; sed -i "s#@DIR@#$DATA/cupertino-surf/preferences#" "$DATA/plasma/systemsettings/externalmodules/cupertinosurf-blur.desktop"
+  sed "s#@DIR@#$DATA/cupertino-surf/preferences#" "$here/dist/apps/preferences/org.cupertinosurf.preferences.desktop" > "$STATE/prefs.desktop"
+  put "$STATE/prefs.desktop" applications/org.cupertinosurf.preferences.desktop; rm -f "$STATE/prefs.desktop"
+  setk konsolerc "Desktop Entry" DefaultProfile CupertinoBasic.profile; setk konsolerc KonsoleWindow RememberWindowSize false bool
+  setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
+  # Yakuake: green on black glass. Konsole keeps its own default. Menlo is used if you have it, Meslo otherwise
+  [ -z "$(fc-list Menlo)" ] || sed -i 's/^Font=Meslo LG S,/Font=Menlo,/' "$DATA/konsole/CupertinoMatrix.profile"
+  fc-cache "$DATA/fonts" 2>/dev/null || true
+  setk yakuakerc Appearance Skin cupertinosurf; setk yakuakerc Appearance SkinInstalledWithKns false bool
+  setk yakuakerc Appearance Translucency true bool; setk yakuakerc Appearance BackgroundColorOpacity 0
+  setk yakuakerc "Desktop Entry" DefaultProfile CupertinoMatrix.profile; setk yakuakerc Window ShowTitleBar false bool
+  setk gwenviewrc General BackgroundColorMode "DocumentView::Neutral"
+  setk kdeglobals "Toolbar style" ToolButtonStyle NoText; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars NoText
+  setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
+  # The menu bar is on top of the screen, so windows do not need their own
+  for a in dolphin konsole gwenview kate okular ark; do setk ${a}rc MainWindow MenuBar Disabled; done
+}
+# Apple menu and Launchpad in panels that already exist
+apply_panels() {
+  local out id order unit=plasma-plasmashell.service managed=0
+  out=$(timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$(cat "$here/tools/panels.js")" 2>/dev/null | grep -E '^[0-9]+ [0-9;]+$' || true)
+  sleep 1
+  # Plasma saves its own idea of the order when it exits, so set ours while it is stopped
+  if systemctl --user is-active -q $unit 2>/dev/null; then managed=1; systemctl --user stop $unit; else kquitapp6 plasmashell >/dev/null 2>&1 || true; sleep 2; fi
+  while read -r id order; do
+    [ -z "$id" ] || kwriteconfig6 --file plasma-org.kde.plasma.desktop-appletsrc --group Containments --group "$id" --group General --key AppletOrder "$order"
+  done <<< "$out"
+  if [ $managed = 1 ]; then systemctl --user start $unit; else (setsid plasmashell --no-respawn >/dev/null 2>&1 &); fi
+}
+# One-line "Tue 6:50 PM" clock in existing panels
+apply_clock() {
+  timeout 5 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'panels().forEach(function(p){p.widgets("org.kde.plasma.digitalclock").forEach(function(c){c.currentConfigGroup=["Appearance"];c.writeConfig("dateFormat","custom");c.writeConfig("customDateFormat","ddd");c.writeConfig("dateDisplayFormat",1);c.writeConfig("autoFontAndSize",false);c.writeConfig("fontFamily","Inter");c.writeConfig("fontWeight",400);c.writeConfig("fontSize",10);c.reloadConfig();});});' >/dev/null 2>&1 || true
+}
+# GTK 3, GTK 4 and libadwaita apps
+apply_gtk() {
+  [ -f "$STATE/gtk-font" ] || gsettings get org.gnome.desktop.interface font-name > "$STATE/gtk-font" 2>/dev/null || true
+  # libadwaita apps ignore GTK themes and only read this file
+  mkdir -p "$CFG/gtk-3.0" "$CFG/gtk-4.0"; rm -f "$CFG/gtk-4.0/gtk.css"
+  { [ ! -e "$CFG/gtk-4.0/colors.css" ] || echo "@import 'colors.css';"; echo "@import url(\"file://$DATA/themes/$ID/gtk-4.0/widgets.css\");"; } > "$CFG/gtk-4.0/gtk.css"
+  set_gtk "$ID"; sleep 1
+  local font=Inter; [ -z "$(fc-list 'Lucida Grande')" ] || font="Lucida Grande"
+  for v in 3 4; do
+    kwriteconfig6 --file "$CFG/gtk-$v.0/settings.ini" --group Settings --key gtk-theme-name "$ID"
+    kwriteconfig6 --file "$CFG/gtk-$v.0/settings.ini" --group Settings --key gtk-font-name "$font 10"
+  done
+  gsettings set org.gnome.desktop.interface gtk-theme "$ID" 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface font-name "$font 10" 2>/dev/null || true
+}
+
+# Packages the theme needs; the Arch package lists the same ones
+NEEDED=(plasma-desktop plasma-workspace plasma5support kdeplasma-addons kwin aurorae kvantum kconfig kde-gtk-config glib2 gtk3
+  qt6-declarative kirigami layer-shell-qt qt6-quick3d milou plasma-systemmonitor breeze-icons inter-font ttf-hack ffmpegthumbs)
+need_packages() {
+  command -v pacman >/dev/null || return 0
+  local want=("${NEEDED[@]}") missing
+  [ -f "$here/dist/plasma/look-and-feel/$LNF/metadata.json" ] || want+=(python imagemagick librsvg gcc)
+  missing=$(pacman -T "${want[@]}" || true)
+  [ -z "$missing" ] || { echo "Installing what is missing:" $missing; ask_once; sudo pacman -S --needed --noconfirm $missing; }
+}
+
+# Asks for the password once and keeps it valid until this command (and what it starts) is done
+ask_once() {
+  [ -z "${CUPERTINO_SUDO:-}" ] || return 0
+  echo "Your password is needed once, for the system parts."; sudo -v || die "Without the password the system parts cannot be changed."
+  export CUPERTINO_SUDO=1; local main=$$
+  ( while sleep 45; do kill -0 "$main" 2>/dev/null && sudo -n -v 2>/dev/null || exit 0; done ) </dev/null >/dev/null 2>&1 &
+}
+PATCHED=(kvantum dolphin ffmpegthumbs systemsettings konsole yakuake gwenview vlc-gui-qt plasma-login-manager kscreenlocker)

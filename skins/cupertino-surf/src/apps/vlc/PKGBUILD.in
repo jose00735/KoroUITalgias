@@ -1,0 +1,33 @@
+# Only VLC's window, with the QuickTime Player look. Everything else stays Arch's VLC.
+# tools/apps.sh fills in the @...@ values; the source checksum is the one in Arch's own recipe.
+pkgname=vlc-gui-qt
+pkgver=@VER@
+pkgrel=@REL@.77
+pkgdesc='Free and open source cross-platform multimedia player and framework - Qt GUI (Cupertino Surf look)'
+url='https://www.videolan.org/vlc/'
+arch=(x86_64)
+license=(GPL-2.0-or-later LGPL-2.1-or-later)
+depends=(bash glibc libgcc libstdc++ libvlc libvlccore.so libx11 libxcb libxcursor qt6-base qt6-svg kwindowsystem wayland
+         vlc-cli=$pkgver vlc-plugin-lua=$pkgver vlc-plugin-pulse=$pkgver vlc-plugins-base=$pkgver vlc-plugins-video-output=$pkgver)
+optdepends=('vlc-plugin-libsecret: for libsecret/gnome-keyring support on Gnome'
+            'vlc-plugin-notify: for notification support'
+            'vlc-plugins-extra: for extra plugins'
+            'vlc-plugins-visualization: for visualization plugins')
+makedepends=(cmake ninja)
+options=(!debug)
+source=(vlc.tar vlc-gui-qt.patch CMakeLists.txt quicktime.cpp quicktime.hpp)
+noextract=(vlc.tar)
+sha512sums=('@SUM@' SKIP SKIP SKIP SKIP)
+
+prepare() {
+  rm -rf vlc; mkdir vlc; tar -C vlc -xf vlc.tar include modules/gui modules/audio_filter share src COPYING
+  patch -d vlc -Np1 -i "$srcdir/vlc-gui-qt.patch"
+}
+build() {
+  cmake -G Ninja -S . -B build -DVLC_SOURCE="$srcdir/vlc" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -d "$pkgdir/usr/bin"; printf '#! /bin/sh\nexec /usr/bin/vlc -I "qt" "$@"\n' > "$pkgdir/usr/bin/qvlc"; chmod 755 "$pkgdir/usr/bin/qvlc"
+}

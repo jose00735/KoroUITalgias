@@ -1,0 +1,19 @@
+[Trigger]
+Operation = Upgrade
+Operation = Install
+Type = Package
+Target = kvantum
+Target = dolphin
+Target = systemsettings
+Target = ffmpegthumbs
+Target = yakuake
+Target = konsole
+Target = gwenview
+Target = vlc-gui-qt
+Target = plasma-login-manager
+Target = kscreenlocker
+
+[Action]
+Description = Checking compiled apps of the skins...
+When = PostTransaction
+Exec = /usr/bin/cupertino-surf hook

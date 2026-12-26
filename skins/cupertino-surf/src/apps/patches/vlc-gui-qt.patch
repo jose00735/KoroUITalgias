@@ -1,0 +1,76 @@
+--- a/modules/gui/qt/main_interface.cpp
++++ b/modules/gui/qt/main_interface.cpp
+@@ -29,6 +29,7 @@
+ 
+ #include "qt.hpp"
+ 
++#include "quicktime.hpp"
+ #include "main_interface.hpp"
+ #include "input_manager.hpp"                    // Creation
+ #include "actions_manager.hpp"                  // killInstance
+@@ -135,7 +136,7 @@
+     b_autoresize = var_InheritBool( p_intf, "qt-video-autoresize" );
+ 
+     /* Are we in the enhanced always-video mode or not ? */
+-    b_minimalView = var_InheritBool( p_intf, "qt-minimal-view" );
++    b_minimalView = var_InheritBool( p_intf, "qt-minimal-view" ) || QuickTime::wanted();
+ 
+     /* Do we want anoying popups or not */
+     i_notificationSetting = var_InheritInteger( p_intf, "qt-notification" );
+@@ -251,6 +252,9 @@
+     var_AddCallback( p_intf->obj.libvlc, "intf-popupmenu", PopupMenuCB, p_intf );
+ 
+ 
++    if( QuickTime::wanted() )
++        new QuickTime( p_intf, this );
++
+     /* Final Sizing, restoration and placement of the interface */
+     if( settings->value( "MainWindow/playlist-visible", false ).toBool() )
+         togglePlaylist();
+@@ -270,6 +274,8 @@
+ 
+ MainInterface::~MainInterface()
+ {
++    quicktimeGone( this );
++
+     /* Unsure we hide the videoWidget before destroying it */
+     if( stackCentralOldWidget == videoWidget )
+         showTab( bgWidget );
+@@ -527,7 +533,7 @@
+ 
+     if ( depth() > 8 ) /* 8bit depth has too many issues with opacity */
+         /* Create the FULLSCREEN CONTROLS Widget */
+-        if( var_InheritBool( p_intf, "qt-fs-controller" ) )
++        if( var_InheritBool( p_intf, "qt-fs-controller" ) && !QuickTime::wanted() )
+         {
+             fullscreenControls = new FullscreenControllerWidget( p_intf, this );
+             connect( fullscreenControls, &FullscreenControllerWidget::keyPressed,
+@@ -1202,6 +1208,7 @@
+  */
+ void MainInterface::toggleMinimalView( bool b_minimal )
+ {
++    if( QuickTime::wanted() ) b_minimal = true; // the old toolbar has no place in this window
+     if( !b_minimalView && b_autoresize ) /* Normal mode */
+     {
+         if( stackCentralW->currentWidget() == bgWidget )
+--- a/modules/gui/qt/main_interface.hpp
++++ b/modules/gui/qt/main_interface.hpp
+@@ -56,6 +56,9 @@
+ class StandardPLPanel;
+ struct vout_window_t;
+ 
++QSize quicktimeSize( int w, int h ); // the window around a video of this size, with the QuickTime look
++void quicktimeGone( QObject *window );
++
+ class MainInterface : public QVLCMW
+ {
+     Q_OBJECT
+@@ -239,7 +242,7 @@
+         if( !isFullScreen() && !isMaximized() && !b_isWindowTiled )
+         {
+             if( b_minimalView )
+-                resizeWindow( w, h ); /* Oh yes, it shouldn't
++                resizeWindow( quicktimeSize( w, h ).width(), quicktimeSize( w, h ).height() ); /* Oh yes, it shouldn't
+                                    be possible that size() - stackCentralW->size() < 0
+                                    since stackCentralW is contained in the QMW... */
+             else

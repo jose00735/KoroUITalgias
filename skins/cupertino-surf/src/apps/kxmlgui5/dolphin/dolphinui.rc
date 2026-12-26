@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!DOCTYPE gui SYSTEM "kpartgui.dtd">
+<gui name="dolphin" version="1">
+    <ToolBar noMerge="1" name="mainToolBar">
+        <text context="@title:menu">Main Toolbar</text>
+        <Action name="go_back"/>
+        <Action name="go_forward"/>
+        <Separator name="s1"/>
+        <Action name="icons"/>
+        <Action name="details"/>
+        <Action name="columns"/>
+        <Action name="compact"/>
+        <Separator name="s2"/>
+        <Action name="hamburger_menu"/>
+        <Separator name="s3"/>
+        <Action name="view_settings"/>
+        <Separator name="s4"/>
+        <Action name="split_view"/>
+        <Spacer name="sp"/>
+        <Action name="toggle_search"/>
+        <Action name="cupertino_search"/>
+    </ToolBar>
+</gui>

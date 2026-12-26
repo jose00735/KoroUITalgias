@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""KoroUITalgias: changes the whole look of Plasma from one place.
+
+    koroui                      open the window
+    koroui list                 the skins, and which one is in use
+    koroui apply SKIN [VARIANT] everything that needs no password ("original" brings your own desktop back)
+    koroui system               the parts of the skin in use that need the password (login and lock screen, compiled apps)
+    koroui system-remove        put those parts back
+    koroui speaker add|remove   the Speaker Control widget in the panel
+    koroui install|uninstall    for your user, without the Arch package
+"""
+import fcntl, json, os, re, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+HOME = os.path.expanduser("~")
+DATA = os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share"
+STATE = (os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state") + "/korouitalgias"
+RUN = (os.environ.get("XDG_RUNTIME_DIR") or "/tmp") + "/korouitalgias"
+WIDGET = "org.koroui.speakercontrol"
+ORDER = ["cupertino-surf", "win7"]
+
+
+def skins():
+    found = []
+    for name in sorted(os.listdir(ROOT + "/skins")):
+        path = "%s/skins/%s" % (ROOT, name)
+        try:
+            skin = json.load(open(path + "/skin.json"))
+        except (OSError, ValueError):
+            continue
+        skin["path"] = path
+        found.append(skin)
+    rank = lambda s: (s["id"] == "original", ORDER.index(s["id"]) if s["id"] in ORDER else len(ORDER), s["name"])
+    return sorted(found, key=rank)
+
+
+def script(skin, *args, **more):
+    return subprocess.run([skin["path"] + "/skin.sh", *args], **more)
+
+
+def status(skin):
+    if skin["status"] != "ready" or skin["id"] == "original":
+        return {}
+    out = script(skin, "status", capture_output=True, text=True).stdout
+    return dict(line.split(" ", 1) for line in out.splitlines() if " " in line)
+
+
+def overview():
+    """Everything the window shows"""
+    every = skins()
+    active = None
+    for s in every:
+        state = status(s)
+        s["active"] = state.get("active") == "yes"
+        s["variant"] = state.get("variant", "")
+        s["system"] = state.get("system") == "yes"
+        s["pending"] = state.get("pending") == "yes"
+        if s["active"]:
+            active = s["id"]
+        for part in s["parts"]:
+            part["images"] = {}
+            for v in [x["id"] for x in s["variants"]] or [""]:
+                f = os.path.normpath("%s/previews/%s/%s.webp" % (s["path"], v, part["id"]))
+                if os.path.exists(f):
+                    part["images"][v] = "file://" + f
+    for s in every:
+        if s["id"] == "original":
+            s["active"] = active is None
+            # The wallpaper you had is the best picture of it there is
+            try:
+                old = open((os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state") + "/cupertino-surf/config/plasma-org.kde.plasma.desktop-appletsrc").read()
+                f = re.search(r"^Image=(?:file://)?(/.+)$", old, re.M)
+                if f and os.path.isfile(f[1]):
+                    s["parts"][0]["images"][""] = "file://" + f[1]
+            except OSError:
+                pass
+    return {"skins": every, "speaker": widget_present(), "job": job()}
+
+
+# ---- One change at a time, in the background, with a log the window follows
+def job():
+    try:
+        j = json.load(open(RUN + "/job.json"))
+        log = [l for l in open(RUN + "/log", errors="replace").read().splitlines() if l.strip()]
+    except (OSError, ValueError):
+        return None
+    if j.get("result") is None:
+        try:
+            os.kill(j["pid"], 0)
+        except OSError:
+            j["result"] = 1
+    # The last thing a skin said itself, not the grumbling of the programs it uses; when it failed, the last thing of all
+    own = [l for l in log if re.match(r"[A-Z][a-z]", l) and not re.search(r"qt\.|kf\.|xrdb|QObject", l)] if not j.get("result") else log
+    j["last"] = re.sub(r"\x1b\[[0-9;]*m", "", (own or [""])[-1])[:200]
+    return j
+
+
+def apply(name, variant):
+    every = {s["id"]: s for s in skins()}
+    skin = every.get(name) or sys.exit("There is no skin called %s. See: koroui list" % name)
+    if skin["status"] != "ready":
+        sys.exit("%s is still being made." % skin["name"])
+    names = [v["id"] for v in skin["variants"]]
+    if variant and variant not in names:
+        sys.exit("%s has: %s" % (skin["name"], ", ".join(names) or "no variants"))
+    os.makedirs(RUN, exist_ok=True)
+    lock = open(RUN + "/lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("Another change is still being made.")
+    note = {"skin": name, "variant": variant or "", "pid": os.getpid(), "result": None}
+    save = lambda: (json.dump(note, open(RUN + "/job.new", "w")), os.replace(RUN + "/job.new", RUN + "/job.json"))
+    save()
+    had = widget_present()
+    code = 0
+    try:
+        for other in every.values():
+            if other["id"] != name and status(other).get("active") == "yes":
+                code = script(other, "remove").returncode
+        if code == 0:
+            code = script(skin, "apply", *([variant or names[0]] if names else [])).returncode
+        if had and not code:
+            time.sleep(2)
+            for _ in range(15):  # until the panels are back
+                if plasma("print(panels().length)") not in ("", "0"):
+                    break
+                time.sleep(1)
+            time.sleep(1)
+            if not widget_present():
+                print("Putting Speaker Control back into the panel", flush=True)
+                speaker("add")
+    except BaseException:
+        code = code or 1
+        raise
+    finally:
+        note["result"] = code
+        save()
+    return code
+
+
+def start(name, variant):
+    """For the window: goes on even if the window is closed"""
+    os.makedirs(RUN, exist_ok=True)
+    log = open(RUN + "/log", "w")
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "apply", name, *([variant] if variant else [])],
+                     stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    time.sleep(0.4)
+
+
+# ---- Speaker Control
+def plasma(js):
+    tool = shutil.which("qdbus6") or "/usr/lib/qt6/bin/qdbus"
+    try:
+        return subprocess.run([tool, "org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", js], capture_output=True, text=True, timeout=8).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def widget_present():
+    return plasma('var n=0;panels().forEach(function(p){n+=p.widgets("%s").length});print(n)' % WIDGET) not in ("", "0")
+
+
+def speaker(what):
+    if what == "remove":
+        plasma('panels().forEach(function(p){p.widgets("%s").forEach(function(w){w.remove()})})' % WIDGET)
+        return 0
+    if widget_present():
+        return 0
+    # Next to the system tray; without one, in the first panel
+    plasma('''var all=panels(),to=null,tray=null;
+        all.forEach(function(p){var t=p.widgets("org.kde.plasma.systemtray");if(t.length&&!to){to=p;tray=t[0]}});
+        to=to||all[0]; if(to){var w=to.addWidget("%s");if(tray&&w){try{w.index=tray.index}catch(e){}}}''' % WIDGET)
+    return 0 if widget_present() else 1
+
+
+# ---- Without the Arch package
+def install():
+    done = []
+    def put(source, target, change=None):
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if os.path.isdir(source):
+            shutil.rmtree(target, ignore_errors=True)
+            shutil.copytree(source, target)
+        else:
+            text = open(source).read()
+            open(target, "w").write(change(text) if change else text)
+        done.append(target)
+    here = lambda t: t.replace("@KOROUI@", ROOT + "/tools/koroui").replace("@SPEAKER@", ROOT + "/speaker/koroui-speaker")
+    put(ROOT + "/speaker/widget", DATA + "/plasma/plasmoids/" + WIDGET)
+    put(ROOT + "/speaker/org.koroui.Speaker.service", DATA + "/dbus-1/services/org.koroui.Speaker.service", here)
+    put(ROOT + "/speaker/widget/contents/icons/koroui-speaker.svg", DATA + "/icons/hicolor/scalable/apps/koroui-speaker.svg")
+    put(ROOT + "/icons/korouitalgias.svg", DATA + "/icons/hicolor/scalable/apps/korouitalgias.svg")
+    put(ROOT + "/app/org.koroui.qml.desktop", DATA + "/applications/org.koroui.qml.desktop", here)
+    put(ROOT + "/app/korouitalgias-settings.desktop", DATA + "/plasma/systemsettings/externalmodules/korouitalgias.desktop", here)
+    os.makedirs(HOME + "/.local/bin", exist_ok=True)
+    link = HOME + "/.local/bin/koroui"
+    if os.path.islink(link) or not os.path.exists(link):
+        if os.path.islink(link):
+            os.unlink(link)
+        os.symlink(ROOT + "/tools/koroui", link)
+        done.append(link)
+    os.makedirs(STATE, exist_ok=True)
+    json.dump(done, open(STATE + "/installed.json", "w"), indent=1)
+    subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/", "org.freedesktop.DBus", "ReloadConfig"], capture_output=True)
+    print("Installed for your user. Open KoroUITalgias from the menu, or run: koroui")
+    return 0
+
+
+def uninstall():
+    try:
+        done = json.load(open(STATE + "/installed.json"))
+    except OSError:
+        sys.exit("It was not installed this way.")
+    speaker("remove")
+    subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/", "org.freedesktop.DBus", "ReloadConfig"], capture_output=True)
+    for f in done:
+        if f.startswith((DATA + "/", HOME + "/.local/bin/")):
+            shutil.rmtree(f) if os.path.isdir(f) and not os.path.islink(f) else os.path.lexists(f) and os.unlink(f)
+    os.unlink(STATE + "/installed.json")
+    print("Removed. The skin in use stays; to leave it first: koroui apply original")
+    return 0
+
+
+def main(a):
+    if not a:
+        os.execvp("qml6", ["qml6", "--apptype", "widget", ROOT + "/app/main.qml"])
+    if a[0] == "list":
+        o = overview()
+        if "--json" in a:
+            print(json.dumps(o))
+        else:
+            for s in o["skins"]:
+                print("%s %-16s %s" % ("*" if s["active"] else " ", s["id"], s["name"] + (", " + s["variant"] if s["active"] and s["variant"] else "") + (" (upcoming)" if s["status"] != "ready" else "")))
+        return 0
+    if a[0] == "job":
+        print(json.dumps(job()))
+        return 0
+    if a[0] in ("apply", "start") and len(a) in (2, 3):
+        return {"apply": apply, "start": start}[a[0]](a[1], a[2] if len(a) > 2 else None)
+    if a[0] in ("system", "system-remove"):
+        done = 0
+        for s in skins():
+            state = status(s)
+            if state.get("active" if a[0] == "system" else "system") == "yes":
+                done = script(s, a[0]).returncode
+        return done
+    if a[0] == "terminal" and len(a) == 2 and a[1] in ("system", "system-remove"):  # for the window
+        inner = '"%s" %s; echo; read -rp "Press Return to close this window."' % (os.path.realpath(__file__), a[1])
+        for t in (["konsole", "-e"], ["alacritty", "-e"], ["xterm", "-e"]):
+            if shutil.which(t[0]):
+                subprocess.Popen([*t, "bash", "-c", inner], start_new_session=True)
+                return 0
+        sys.exit("No terminal was found. Run: koroui " + a[1])
+    if a[0] == "speaker" and a[1:] in (["add"], ["remove"]):
+        return speaker(a[1])
+    if a == ["install"]:
+        return install()
+    if a == ["uninstall"]:
+        return uninstall()
+    print(__doc__.strip())
+    return 0 if a[0] in ("help", "-h", "--help") else 1
+
+
+if __name__ == "__main__":
+    if os.geteuid() == 0:
+        sys.exit("Run this as your normal user. It asks for the password when needed.")
+    sys.exit(main(sys.argv[1:]))
