@@ -1,7 +1,7 @@
 # Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
 # With the Cupertino Surf skin in it, it contains Apple artwork: for your own computers only, do not publish the package.
 pkgname=korouitalgias
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
 arch=(any)

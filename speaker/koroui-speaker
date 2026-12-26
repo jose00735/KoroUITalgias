@@ -242,7 +242,12 @@ class Finder:
         self.again = 0
         self.test = os.environ.get("KOROUI_SPEAKER_TEST")  # a socket of tests/fake-speaker.py instead of Bluetooth
         if not self.test:
-            self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            try:
+                self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            except GLib.Error:  # no system bus, so no Bluetooth either
+                speaker.tell(Paired=False)
+                self.bus = None
+                return
             for signal in ("PropertiesChanged", "InterfacesAdded", "InterfacesRemoved"):
                 self.bus.signal_subscribe("org.bluez", None, signal, None, None, 0, lambda *a: self.soon(700))
         self.look()
@@ -254,6 +259,8 @@ class Finder:
 
     def look(self):
         self.again = 0
+        if not self.test and not self.bus:
+            return False
         mac = name = None
         connected = False
         if self.test:
