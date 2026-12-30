@@ -147,7 +147,7 @@ PlasmoidItem {
         filterNotMinimized: true
         sortMode: TaskManager.TasksModel.SortDisabled
         groupMode: TaskManager.TasksModel.GroupDisabled
-        onCountChanged: publish.restart()
+        onCountChanged: { settle.restart(); Qt.callLater(publish.tell, true); }
     }
     readonly property var roles: TaskManager.AbstractTasksModel
 
@@ -201,33 +201,47 @@ PlasmoidItem {
             }
         }
     }
-    // Tells KWin where each icon is, for the minimize animation
+    // Tells KWin where each window goes when it is minimized: to its own tile next to the Trash, also while there is no tile yet.
+    // So it comes back from where it went. The tiles stand in the order of this list, which has all windows
+    TaskManager.TasksModel {
+        id: allModel
+        activity: activityInfo.currentActivity
+        virtualDesktop: desktopInfo.currentDesktop
+        filterByActivity: true
+        sortMode: TaskManager.TasksModel.SortDisabled
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        onCountChanged: publish.restart()
+    }
+    Item { id: spot; parent: rest; width: root.base; height: root.base } // Plasma takes the place from an item, not from the numbers it is given
     Timer {
         id: publish
-        interval: 400
+        interval: 300
         running: true
-        onTriggered: {
-            for (let i = 0; i < tasksModel.count; ++i) {
-                const item = rest.taskItem(i);
-                if (!item || !item.model.IsWindow) continue;
-                // Windows shrink into the space left of the Trash
-                const p = rest.mapToGlobal(rest.restCenter(rest.trashSlot) - rest.cell * 1.5, 0);
-                const spot = Qt.rect(p.x, p.y, rest.cell, rest.height), index = tasksModel.makeModelIndex(i);
-                const windows = item.model.IsGroupParent ? item.model.ChildCount : 0;
-                tasksModel.requestPublishDelegateGeometry(index, spot, item);
-                for (let c = 0; c < windows; ++c) tasksModel.requestPublishDelegateGeometry(tasksModel.makeModelIndex(i, c), spot, item);
+        property var small: ({})   // the windows that were minimized
+        onTriggered: if (!settle.running) tell(false)
+        function tell(moving) {
+            const now = {};
+            let before = 0;
+            for (let i = 0; i < allModel.count; ++i) {
+                const at = allModel.makeModelIndex(i);
+                if (!allModel.data(at, roles.IsWindow)) continue;
+                const u = rest.restCenter(rest.stackSlot + 1 + before);
+                const id = String(allModel.data(at, roles.WinIdList)), minimized = allModel.data(at, roles.IsMinimized);
+                // Its tile is gone and the Dock became narrower: it still comes from where the tile was
+                const back = moving && !minimized && small[id];
+                if (minimized || back) now[id] = true;
+                spot.x = Math.round(u - spot.width / 2 - (back ? rest.cell / 2 : 0));
+                spot.y = Math.round(rest.height - spot.height - rest.height * 0.13);
+                allModel.requestPublishDelegateGeometry(at, Qt.rect(0, 0, 0, 0), spot);
+                if (minimized) ++before;
             }
-            for (let i = 0; i < miniModel.count; ++i) {
-                const item = rest.miniItem(i);
-                if (!item) continue;
-                const p = item.mapToGlobal(0, 0);
-                miniModel.requestPublishDelegateGeometry(miniModel.makeModelIndex(i), Qt.rect(p.x, p.y, item.width, item.height), item);
-            }
+            small = now;
         }
     }
+    // Not while a window is on its way: the place it goes to or comes from must not move
+    Timer { id: settle; interval: 1500; onTriggered: publish.restart() }
     Connections {
-        target: tasksModel
-        function onCountChanged() { publish.restart(); }
+        target: allModel
         function onDataChanged() { if (!publish.running) publish.start(); }
     }
     onWidthChanged: publish.restart()

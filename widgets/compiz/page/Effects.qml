@@ -25,7 +25,9 @@ Rectangle {
     property var groups: []
     property var known: ({})                 // by name, as "fx.py state" tells
     property int blur: 8
-    property string chosen: "cube"
+    // The page "Screen Saver" is this one without the list
+    readonly property bool single: app !== null && app.page === "saver"
+    property string chosen: single ? "saver" : "cube"
     property var rows: []
     property string problem
     readonly property var effect: find(chosen)
@@ -95,6 +97,7 @@ Rectangle {
     // ---- The list
     Rectangle {
         id: side
+        visible: !win.single
         x: win.seven ? 14 : 20; y: 16; width: 208; height: parent.height - 32
         color: win.seven ? "white" : win.dark ? "#1e1e1f" : "white"
         border { width: 1; color: win.seven ? "#828790" : win.line }
@@ -149,14 +152,14 @@ Rectangle {
     // ---- The chosen one
     QQC2.ScrollView {
         id: scroll
-        anchors { left: side.right; leftMargin: 18; right: parent.right; rightMargin: 6; top: parent.top; topMargin: 16; bottom: parent.bottom; bottomMargin: 8 }
+        anchors { left: win.single ? parent.left : side.right; leftMargin: win.single ? 30 : 18; right: parent.right; rightMargin: 6; top: parent.top; topMargin: 16; bottom: parent.bottom; bottomMargin: 8 }
         contentWidth: availableWidth; clip: true
         Column {
             id: page
             width: scroll.availableWidth - 14
             spacing: 10
             Rectangle {
-                width: parent.width; height: Math.round(Math.min(width * 0.6, Math.max(200, scroll.height * 0.56)))
+                width: parent.width; height: Math.round(Math.min(width * 0.6, Math.max(200, scroll.height * (win.single ? 0.44 : 0.56))))
                 color: "black"; border { width: 1; color: win.seven ? "#828790" : win.dark ? "#0c0c0c" : "#8c8c8c" }
                 EffectPreview {
                     id: preview
@@ -192,6 +195,13 @@ Rectangle {
                 text: win.problem || (win.now.there === "login" ? "New on this computer: it starts with your next login." : win.now.there === "missing" ? "Not compiled for this version of KWin yet. Open KoroUITalgias and finish the system part." : "")
             }
             Rectangle { width: parent.width; height: 1; color: win.line; visible: options.count + keys.count > 0 }
+            QQC2.CheckBox {
+                visible: win.single
+                text: "Show a screen saver when nobody is there"
+                enabled: win.known.saver !== undefined && win.now.there !== "missing"
+                Binding on checked { value: win.now.on === true }
+                onToggled: win.toggle("saver", checked)
+            }
             Repeater {
                 id: options
                 model: win.effect && win.effect.options || []

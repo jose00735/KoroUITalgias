@@ -35,7 +35,9 @@ static KPluginMetaData findPage(const QString &id)
 }
 
 // The pages that are not KDE's
-static QString ownPage(const QString &id) { return id == QLatin1String("blur") ? QStringLiteral("BlurPage.qml") : id == QLatin1String("effects") ? QStringLiteral("Effects.qml") : QString(); }
+static QString ownPage(const QString &id) { return id == QLatin1String("blur") ? QStringLiteral("BlurPage.qml") : id == QLatin1String("effects") || id == QLatin1String("saver") ? QStringLiteral("Effects.qml") : QString(); }
+// "Desktop & Screen Saver" is one page with two halves: KDE's wallpapers, and the screen savers of KoroUITalgias
+static bool isDesktop(const QString &id) { return id == QLatin1String("kcm_wallpaper") || id == QLatin1String("saver"); }
 
 class Preferences : public QWidget
 {
@@ -92,7 +94,7 @@ public:
         Q_EMIT namesChanged();
     }
     Q_INVOKABLE bool exists(const QString &id) const { return id.isEmpty() || !ownPage(id).isEmpty() || findPage(id).isValid(); }
-    Q_INVOKABLE QString words(const QString &id) const { const KPluginMetaData p = findPage(id); return p.isValid() ? (p.name() + QLatin1Char(' ') + p.value(QStringLiteral("X-KDE-Keywords"))).toLower() : id == QLatin1String("effects") ? QStringLiteral("effects animations cube wobbly burn fire water snow rain expo compiz minimize switcher reflections motion blur") : id; }
+    Q_INVOKABLE QString words(const QString &id) const { const KPluginMetaData p = findPage(id); return p.isValid() ? (p.name() + QLatin1Char(' ') + p.value(QStringLiteral("X-KDE-Keywords"))).toLower() + (isDesktop(id) ? QStringLiteral(" screen saver screensaver rain snow water fire cube") : QString()) : id == QLatin1String("effects") ? QStringLiteral("effects animations cube wobbly burn fire water snow rain expo compiz minimize switcher reflections motion blur") : id; }
     Q_INVOKABLE void effects() { open(QStringLiteral("kcm_kwin_effects")); }
     Q_INVOKABLE void back() { if (canBack() && leave()) { --m_at; show(); } }
     Q_INVOKABLE void forward() { if (canForward() && leave()) { ++m_at; show(); } }
@@ -140,7 +142,7 @@ private:
         m_trail.resize(m_at + 1); m_trail.append(stop); ++m_at; show();
     }
     void setSearch(const QString &text) { m_search = text; Q_EMIT searched(); }
-    QString name() const { return m_names.value(page(), findPage(page()).name()).toString(); }
+    QString name() const { const QString id = isDesktop(page()) ? QStringLiteral("kcm_wallpaper") : page(); return m_names.value(id, findPage(id).name()).toString(); }
     // False if the person wants to stay
     bool leave()
     {
@@ -173,6 +175,7 @@ private:
         const bool open = !page().isEmpty();
         if (open) {
             m_frame = new QWidget; auto *box = new QVBoxLayout(m_frame); box->setContentsMargins(0, 0, 0, 0);
+            if (isDesktop(page())) { box->setSpacing(0); auto *tabs = view(QStringLiteral("Tabs.qml")); tabs->setFixedHeight(40); box->addWidget(tabs); }
             if (!ownPage(page()).isEmpty()) {
                 box->addWidget(view(ownPage(page()))); m_buttons->hide();
             } else {

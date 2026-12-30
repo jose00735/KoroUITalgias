@@ -37,8 +37,8 @@ static KPluginMetaData findPage(const QString &id)
     return {};
 }
 
-// The pages that are not KDE's: Blur.qml and Effects.qml
-static bool isOwn(const QString &id) { return id == QLatin1String("blur") || id == QLatin1String("effects"); }
+// The pages that are not KDE's: Blur.qml and Effects.qml, which also is the page of the screen saver
+static bool isOwn(const QString &id) { return id == QLatin1String("blur") || id == QLatin1String("effects") || id == QLatin1String("saver"); }
 
 class Panel : public QWidget
 {

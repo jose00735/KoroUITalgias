@@ -53,7 +53,8 @@ The 4K wallpapers are [Project_7](https://github.com/maxik34/Project_7) by maxik
   From Compiz Fusion: the cube (also a cylinder or a sphere; Ctrl+Alt and drag turns it), Expo, 18 ways for windows to open, close and be minimized, Cover, Flip and Ring for Alt+Tab, window groups,
   water, rain, snow, fire, reflections, motion blur, and windows you turn and scale. KWin's own effects are in the same list. Rotated windows take clicks where they were before.
   **Screen saver:** rain, snow, water, fire, a slowly turning cube, or a different one every time, over your desktop after a minute without anybody there; the screen locks after five.
-  It is set on Plasma's own Screen Locking page (once `kscreenlocker` is compiled with its patch: `koroui system`) and under Weather and Fun > Screen Saver, and both show the same choice.
+  It is set in System Preferences > Desktop & Screen Saver > Screen Saver, or in Control Panel > Appearance and Personalization > Screen Saver. Plasma's own Screen Locking page has it too
+  (once `kscreenlocker` is compiled with its patch: `koroui system`), and all of them show the same choice.
   "Not while a video plays or a game runs" is ticked: it asks the media players and browsers whether a film plays, looks for games (Steam, Proton, GameMode, programs that call themselves games)
   and for windows that never stop moving, and then neither the screen saver nor the lock comes. Music alone does not hold it back. A page with an endless animation does, a paused game in the
   background does not. **Shortcuts:** the keys, and the keys you hold for the mouse, are at the end of each effect's page
@@ -61,6 +62,8 @@ The 4K wallpapers are [Project_7](https://github.com/maxik34/Project_7) by maxik
   What did not change on the screen is not painted again, so that the effects keep up with the screen also at 4K with much glass.
   They are compiled for your exact version of KWin, as the wobbly windows are; without them the simple cube is used. KWin only finds new effects when it starts, so log out once after the
   first installation. Where the code comes from: `widgets/compiz/CREDITS.md`.
+- **Switching windows:** hold Alt or Meta, press Tab, and go on with Tab or the arrow keys: Left and Right go to the window on that side. Letting go brings all windows back to their real places.
+- **Minimizing** (Mac): a window goes to its own tile next to the Trash, and comes back from there.
 - **Dodge:** a covered window that you bring to the front makes the others step aside. Glass stays blurred on the way.
 - **Resizing:** the window frames are drawn by their own engine (`widgets/frame`, made from KDE's Aurorae), which keeps the pieces of a frame instead of drawing it anew for each size: at 4K with
   165 % a terminal went from 40 to 60 pictures a second. The window follows the pointer exactly; "Wobble while resizing" in the wobbly windows brings the spring back. Programs that need

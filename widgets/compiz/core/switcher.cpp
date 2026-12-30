@@ -56,13 +56,12 @@ static std::vector<Slot> places(float w, float h, const std::vector<SwitchWindow
     std::stable_sort(row.begin(), row.end(), [](const Slot &a, const Slot &b) { return a.far > b.far; });
     return row;
 }
-void drawSwitcher(Painter &p, float w, float h, const std::vector<SwitchWindow> &windows, float at, float open, const SwitchStyle &s, Tex title)
+void drawSwitcher(Painter &p, float w, float h, const std::vector<SwitchWindow> &windows, float at, float open, const SwitchStyle &s, Tex title, const std::vector<int> &order, const std::vector<SwitchWindow> &still)
 {
     const QMatrix4x4 view = pixelView(w, h);
     const float floor = h / 2 + h * s.size / 2;
     const auto row = places(w, h, windows, at, s);
-    const auto one = [&](const Slot &o, bool mirrored) {
-        const SwitchWindow &win = windows[o.window];
+    const auto draw = [&](const SwitchWindow &win, const Slot &o, bool mirrored) {
         const QPointF c = win.frame.center();
         // On the way there it comes from where it was. The second copy only appears
         const bool here = o.main && !win.minimized;
@@ -81,6 +80,7 @@ void drawSwitcher(Painter &p, float w, float h, const std::vector<SwitchWindow> 
         Look look; look.tex = win.tex; look.glass = win.glassy ? &win.glass : nullptr;
         p.draw(t, m, look);
     };
+    const auto one = [&](const Slot &o, bool mirrored) { draw(windows[o.window], o, mirrored); };
     if (s.reflection && s.kind != Switch::Ring && open > 0) {
         for (const Slot &o : row) { Slot q = o; q.opacity *= open * open * 0.45f; one(q, true); }
         // The floor of Compiz: a pale shine that grows towards the viewer
@@ -88,7 +88,18 @@ void drawSwitcher(Painter &p, float w, float h, const std::vector<SwitchWindow> 
         quad(g, {0, h / 2, 0, 0, 0, 0.7f, 0.7f, 0.7f, 0}, {w, h / 2, 0, 0, 0, 0.7f, 0.7f, 0.7f, 0}, {w, h, 0, 0, 0, 0.7f, 0.7f, 0.7f, 0.45f * open}, {0, h, 0, 0, 0, 0.7f, 0.7f, 0.7f, 0.45f * open});
         p.draw(view, g, {});
     }
-    for (const Slot &o : row) one(o, false);
+    if (order.empty()) for (const Slot &o : row) one(o, false);
+    else {
+        // Each window once at its place; its second copy, that only fades, below all
+        std::vector<const Slot *> first(windows.size());
+        for (const Slot &o : row) if (o.main && !first[o.window]) first[o.window] = &o;
+        for (const Slot &o : row) if (first[o.window] != &o && !o.main) one(o, false);
+        for (const int k : order) {
+            if (k >= 0) { if (first[k]) one(*first[k], false); continue; }
+            const SwitchWindow &win = still[-k - 1]; const QPointF c = win.frame.center();
+            draw(win, Slot{0, float(c.x()), float(c.y()), 0, 1, 0}, false);
+        }
+    }
     if (title && open > 0) {
         const float x = std::round((w - title.w) / 2), y = std::round(s.kind == Switch::Ring ? (h - title.h) / 2 : std::min(h - title.h * 1.3f, floor + h * 0.06f));
         Mesh m; const auto v = [&](float a, float b) { V q{x + a * title.w, y + b * title.h, 0, a, b}; q.a = open; return q; };

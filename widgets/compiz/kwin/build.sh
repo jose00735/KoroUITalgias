@@ -18,7 +18,7 @@ n=$(($(nproc) > 3 ? $(nproc) - 2 : 1))
 mkdir -p "$out"
 for e in "$@"; do
   shared=("$t"/{stage,gl}.o)
-  case $e in cube) shared+=("$t/cube.o");; animations) shared+=("$t/anims.o");; elements) shared+=("$t"/{elements,anims,busy}.o);; switcher|expo) shared+=("$t/switcher.o");; esac
+  case $e in cube) shared+=("$t/cube.o");; animations) shared+=("$t/anims.o");; elements) shared+=("$t"/{elements,anims,busy}.o);; switcher) shared+=("$t"/{switcher,cube}.o);; expo) shared+=("$t/switcher.o");; esac
   # To the side first: the one in use must not change under a running KWin
   g++ -shared -Wl,--no-undefined,--gc-sections "$t/${e}_effect.o" "${shared[@]}" -o "$out/koroui_$e.so.new" -lkwin -lkdecorations3 -lKF6CoreAddons -lKF6ConfigGui -lKF6ConfigCore -lKF6GlobalAccel -lQt6Gui -lQt6DBus -lQt6Core -lepoxy -lxcb
   mv -f "$out/koroui_$e.so.new" "$out/koroui_$e.so"
