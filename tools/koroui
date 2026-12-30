@@ -5,19 +5,27 @@
     koroui list                 the skins, and which one is in use
     koroui apply SKIN [VARIANT] everything that needs no password ("original" is plain Plasma)
     koroui import win7 FOLDER   build the Windows 7 skin from your own Windows 7 disk (Paleontologist can mount it)
+    koroui assets export [FILE]     everything the skins are made from, in one file for your own storage
+    koroui assets import FILE       put it back on another computer and build the skins, without any downloads or disks
     koroui system               the parts of the skin in use that need the password (login and lock screen, compiled apps)
     koroui system-remove        put those parts back
-    koroui speaker add|remove   the Speaker Control widget in the panel
+    koroui fx [on|off|try EFFECT]   window effects: the cube, wobbly windows, burn, fire, water, snow... "koroui fx help" tells more
+    koroui matrix add|remove    Alacritty and Yakuake as Matrix terminals: tmux, Arch art, htop, live panels and digital rain on blurred glass
+    koroui wallpaper keep|skin  keep your own wallpaper when the skin changes, or take the one of the skin (as it comes)
+    koroui speaker add|remove   the Sound widget, with the controls of a Samsung Sound Tower, in place of Plasma's volume symbol
     koroui install|uninstall    for your user, without the Arch package
 """
-import fcntl, json, os, re, shutil, subprocess, sys, time
+import fcntl, json, os, re, shutil, subprocess, sys, time, urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share"
 STATE = (os.environ.get("XDG_STATE_HOME") or HOME + "/.local/state") + "/korouitalgias"
 RUN = (os.environ.get("XDG_RUNTIME_DIR") or "/tmp") + "/korouitalgias"
+CONFIG = os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config"
+KEEP = CONFIG + "/korouitalgias/keep-wallpaper"
 WIDGET = "org.koroui.speakercontrol"
+RULE = (os.environ.get("XDG_CONFIG_HOME") or HOME + "/.config") + "/wireplumber/wireplumber.conf.d/51-korouitalgias-speaker.conf"
 ORDER = ["cupertino-surf", "win7"]
 
 
@@ -68,7 +76,7 @@ def overview():
     for s in every:
         if s["id"] == "original":
             s["active"] = active is None
-    return {"skins": every, "speaker": widget_present(), "job": job()}
+    return {"skins": every, "speaker": widget_present(), "matrix": matrix_on(), "keepWallpaper": os.path.exists(KEEP), "job": job()}
 
 
 # ---- One change at a time, in the background, with a log the window follows
@@ -107,8 +115,12 @@ def apply(name, variant):
     save = lambda: (json.dump(note, open(RUN + "/job.new", "w")), os.replace(RUN + "/job.new", RUN + "/job.json"))
     save()
     had = widget_present()
+    walls = wallpapers() if os.path.exists(KEEP) else None
     code = 0
+    rain = yakuake_on()
     try:
+        if rain:  # the skins keep note of your own profile, not of this one
+            yakuake(False)
         for other in every.values():
             if other["id"] != name and status(other).get("active") == "yes":
                 # What comes next sets the whole look, so there is no need to stop at a plain desktop in between
@@ -117,20 +129,25 @@ def apply(name, variant):
             code = script(skin, "apply", *([variant or names[0]] if names else [])).returncode
         if code == 0:
             announce(skin)
-        if had and not code:
+        if (had or walls) and not code:
             time.sleep(2)
             for _ in range(15):  # until the panels are back
                 if plasma("print(panels().length)") not in ("", "0"):
                     break
                 time.sleep(1)
             time.sleep(1)
-            if not widget_present():
-                print("Putting Speaker Control back into the panel", flush=True)
-                speaker("add")
+        if walls and not code:
+            print("Putting your wallpaper back", flush=True)
+            wallpapers(walls)
+        if had and not code:
+            print("Putting the Sound widget into the panel", flush=True)
+            speaker("add")
     except BaseException:
         code = code or 1
         raise
     finally:
+        if rain:
+            yakuake(True)
         note["result"] = code
         save()
     return code
@@ -168,17 +185,289 @@ def widget_present():
     return plasma('var n=0;panels().forEach(function(p){n+=p.widgets("%s").length});print(n)' % WIDGET) not in ("", "0")
 
 
+def tray_volume(show):
+    """Plasma's own volume symbol: hidden while the Sound widget is there, so there is only one. The volume keys work without it"""
+    plasma('''var id="org.kde.plasma.volume",show=%s;
+        panels().forEach(function(p){p.widgets("org.kde.plasma.systemtray").forEach(function(t){
+            // The tray keeps the list itself; before Plasma 6.8 a hidden panel kept it
+            t.currentConfigGroup=[]; var old=t.readConfig("SystrayContainmentId",0), tray=(old&&desktopById(old))||t;
+            tray.currentConfigGroup=["General"]; var all=String(tray.readConfig("extraItems","")).split(",").filter(function(x){return x&&x!=id});
+            if(!all.length)return;
+            if(show)all.push(id); tray.writeConfig("extraItems",all); tray.reloadConfig();
+        })})''' % ("true" if show else "false"))
+
+
 def speaker(what):
     if what == "remove":
         plasma('panels().forEach(function(p){p.widgets("%s").forEach(function(w){w.remove()})})' % WIDGET)
+        tray_volume(True)
         return 0
     if widget_present():
+        tray_volume(False)
         return 0
     # Next to the system tray; without one, in the first panel
     plasma('''var all=panels(),to=null,tray=null;
         all.forEach(function(p){var t=p.widgets("org.kde.plasma.systemtray");if(t.length&&!to){to=p;tray=t[0]}});
         to=to||all[0]; if(to){var w=to.addWidget("%s");if(tray&&w){try{w.index=tray.index}catch(e){}}}''' % WIDGET)
-    return 0 if widget_present() else 1
+    if not widget_present():
+        return 1
+    tray_volume(False)
+    return 0
+
+
+# ---- Your own wallpaper
+def wallpapers(put=None):
+    """What every screen shows now, or puts that back: the kind of wallpaper with its settings"""
+    names = ["Image", "FillMode", "Color", "Blur", "SlidePaths", "SlideInterval", "SlideshowMode"]
+    if put is None:
+        try:
+            return json.loads(plasma("""var names=%s; print(JSON.stringify(desktops().filter(function(d){return d.screen>=0}).map(function(d){
+                var kind=d.wallpaperPlugin, had={}; d.currentConfigGroup=["Wallpaper",kind,"General"];
+                names.forEach(function(n){var v=d.readConfig(n,""); if(String(v)!=="") had[n]=v});
+                return {screen:d.screen, kind:kind, had:had}})))""" % json.dumps(names)))
+        except ValueError:
+            return None
+    # A picture that came with the skin before is gone with it
+    def lost(w):
+        path = urllib.parse.unquote(str(w["had"].get("Image", "")).removeprefix("file://"))
+        return path.startswith("/") and not os.path.exists(path)
+    put = [w for w in put if not lost(w)]
+    if not put:
+        print("Your wallpaper belonged to the skin before, so the new one brings its own.", flush=True)
+        return None
+    plasma("""var put=%s; desktops().forEach(function(d){
+        var w=put.filter(function(x){return x.screen==d.screen})[0]; if(!w)return;
+        d.wallpaperPlugin=w.kind; d.currentConfigGroup=["Wallpaper",w.kind,"General"];
+        for(var n in w.had)d.writeConfig(n,w.had[n]); d.reloadConfig()})""" % json.dumps(put))
+    return None
+
+
+def wallpaper(what):
+    if what == "keep":
+        os.makedirs(os.path.dirname(KEEP), exist_ok=True)
+        open(KEEP, "w").close()
+    elif os.path.exists(KEEP):
+        os.unlink(KEEP)
+    return 0
+
+
+# ---- The Matrix terminal
+TERMINAL = CONFIG + "/alacritty/alacritty.toml"
+OWN = CONFIG + "/alacritty/mine.toml"
+PROFILE = [DATA + "/konsole/KoroMatrix.profile", DATA + "/konsole/KoroMatrix.colorscheme"]
+
+
+def matrix_on():
+    try:
+        return open(TERMINAL).readline().startswith("# Made by KoroUITalgias")
+    except OSError:
+        return False
+
+
+YAKUAKE = (("Desktop Entry", "DefaultProfile", "KoroMatrix.profile"), ("Appearance", "Translucency", "true"))
+
+
+def yakuake_on():
+    try:
+        return bool(re.search(r"^DefaultProfile=KoroMatrix\.profile$", open(CONFIG + "/yakuakerc").read(), re.M))
+    except OSError:
+        return False
+
+
+def yakuake(on):
+    """Yakuake starts the same as Alacritty. It is Konsole inside, so it takes a profile; a running one follows its settings file"""
+    note = STATE + "/yakuake.json"
+    if on == yakuake_on():
+        return
+    try:
+        before = json.load(open(note))
+    except (OSError, ValueError):
+        before = {}
+    if on:
+        before = {k: subprocess.run(["kreadconfig6", "--file", "yakuakerc", "--group", g, "--key", k], capture_output=True, text=True).stdout.strip() for g, k, _ in YAKUAKE}
+        os.makedirs(STATE, exist_ok=True)
+        json.dump(before, open(note, "w"))
+    for g, k, v in YAKUAKE[::-1]:  # the profile last, it is what Yakuake waits for
+        v = v if on else before.get(k, "")
+        subprocess.run(["kwriteconfig6", "--file", "yakuakerc", "--group", g, "--key", k, *([v] if v else ["--delete", ""])])
+
+
+def matrix(what):
+    """Your alacritty.toml becomes mine.toml, which ours reads, so key bindings and the like go on working"""
+    files, record = DATA + "/korouitalgias/terminal", STATE + "/alacritty.toml"
+    def edited():  # what you wrote into our file is kept
+        try:
+            if open(record).read() != open(TERMINAL).read():
+                shutil.copyfile(TERMINAL, TERMINAL + ".edited")
+                print("You had changed alacritty.toml; that is kept in %s.edited" % TERMINAL)
+        except OSError:
+            pass
+    if what == "remove":
+        if not matrix_on() and not yakuake_on():
+            print("The Matrix terminal is not in use.")
+            return 0
+        yakuake(False)
+        for f in PROFILE:
+            if os.path.exists(f):
+                os.unlink(f)
+        if matrix_on():
+            edited()
+            os.unlink(TERMINAL)
+            if os.path.lexists(OWN):
+                os.rename(OWN, TERMINAL)
+        shutil.rmtree(files, ignore_errors=True)
+        print("Alacritty and Yakuake are as they were. Windows that are open keep their session until you close them.")
+        return 0
+    fonts = lambda q: shutil.which("fc-list") and subprocess.run(["fc-list", q, "family"], capture_output=True, text=True).stdout.strip()
+    need = [p for p in ("alacritty", "tmux", "htop", "fastfetch") if not shutil.which(p)]
+    need += [p for p, q in (("ttf-jetbrains-mono-nerd", "JetBrainsMono Nerd Font"), ("otf-ipafont", ":charset=ff71")) if not fonts(q)]
+    if need:
+        print("Installing " + ", ".join(need), flush=True)
+        if subprocess.run(["sudo", "pacman", "-S", "--needed", "--noconfirm", *need]).returncode:
+            print("Not everything could be installed. If a package was not found, update your system first: sudo pacman -Syu", file=sys.stderr)
+            return 1
+    shutil.rmtree(files, ignore_errors=True)
+    shutil.copytree(ROOT + "/terminal", files, ignore=shutil.ignore_patterns("__pycache__"))
+    for f in ("alacritty.toml", "tmux.conf", "hud.conf", "KoroMatrix.profile"):
+        text = open(files + "/" + f).read().replace("@DIR@", files)
+        open(files + "/" + f, "w").write(text)
+    os.chmod(files + "/koroui-matrix", 0o755)
+    os.makedirs(os.path.dirname(TERMINAL), exist_ok=True)
+    os.makedirs(STATE, exist_ok=True)
+    if matrix_on():
+        edited()
+    elif os.path.lexists(TERMINAL):
+        if os.path.lexists(OWN):
+            os.rename(OWN, OWN + time.strftime(".%Y%m%d-%H%M%S"))
+        os.rename(TERMINAL, OWN)
+    if not os.path.lexists(OWN):
+        open(OWN, "w").write("# Your own settings for Alacritty\n")
+    shutil.copyfile(files + "/alacritty.toml", TERMINAL)
+    shutil.copyfile(TERMINAL, record)
+    also = shutil.which("yakuake")
+    if also:
+        os.makedirs(DATA + "/konsole", exist_ok=True)
+        for f in PROFILE:
+            shutil.copyfile(files + "/" + os.path.basename(f), f)
+        yakuake(True)
+    # The blur needs the patched Alacritty
+    apps = ROOT + "/skins/cupertino-surf/tools/apps.sh"
+    if subprocess.run([apps, "--check", "alacritty"], capture_output=True).returncode and subprocess.run([apps, "alacritty"]).returncode:
+        print("The terminal is ready, but without blur: Alacritty could not be compiled. Try again with: koroui matrix add", file=sys.stderr)
+        return 1
+    print("Ready. Open Alacritty%s." % (". If Yakuake is running, close it (Ctrl+Shift+Q) and start it again" if also else ""))
+    return 0
+
+
+# ---- The artwork in one file
+def assets(what, file=None, build=True):
+    """korouitalgias-assets/ in the file: manifest.json (size and SHA-256 of everything), skins/SKIN/ (that skin's assets folder)
+    and pictures/ (the Mac wallpaper from your Pictures folder)"""
+    import hashlib, io, tarfile, tempfile
+    top, form = "korouitalgias-assets/", 1
+    needed = {"win7": ("theme/theme.json", "pictures/imageres", "icons", "sounds", "fonts", "wallpapers-4k/win7-4k.png"), "cupertino-surf": ("icons-png", "textures/system")}
+    asked = subprocess.run(["xdg-user-dir", "PICTURES"], capture_output=True, text=True).stdout.strip() if shutil.which("xdg-user-dir") else ""
+    pictures = asked if asked and asked != HOME else HOME + "/Pictures"
+    if what == "export":
+        names, whole = {}, True
+        for name, must in needed.items():
+            places = [p + "/skins/%s/assets" % name for p in (DATA + "/korouitalgias", ROOT)]
+            place = next((p for p in places if all(os.path.exists(p + "/" + m) for m in must)), None)
+            if not place:
+                whole = False
+                print("%s: its artwork is not complete on this computer, so it is left out." % name, file=sys.stderr)
+                continue
+            for folder, dirs, files in os.walk(place):
+                dirs.sort()
+                for f in sorted(files):
+                    path = os.path.join(folder, f)
+                    if f != "README.md" and not f.endswith(".part") and os.path.isfile(path):
+                        names["skins/%s/%s" % (name, os.path.relpath(path, place))] = path
+        for f in sorted(os.listdir(pictures)) if os.path.isdir(pictures) else []:
+            if re.fullmatch(r"(aurora|mavericks|wave)\.(jpe?g|png|webp)", f, re.I):
+                names["pictures/" + f] = os.path.join(pictures, f)
+        if not names:
+            sys.exit("There is no artwork on this computer yet.")
+        target = os.path.abspath(file or ".")
+        if os.path.isdir(target):
+            target += "/korouitalgias-assets-%s.tar.zst" % time.strftime("%Y-%m-%d")
+        if os.path.exists(target):
+            sys.exit(target + " is already there.")
+        def digest(path):
+            with open(path, "rb") as f:
+                return {"size": os.path.getsize(path), "sha256": hashlib.file_digest(f, "sha256").hexdigest()}
+        manifest = json.dumps({"format": form, "made": time.strftime("%Y-%m-%d"), "files": {n: digest(p) for n, p in names.items()}}, indent=0).encode()
+        def plain(t):  # nothing about you or this computer
+            t.uid = t.gid = t.mtime = 0
+            t.uname = t.gname = ""
+            t.mode = 0o644
+            return t
+        try:
+            with open(target + ".part", "wb") as out:
+                pack = subprocess.Popen(["zstd", "-q", "-T0", "-10"], stdin=subprocess.PIPE, stdout=out)
+                with tarfile.open(fileobj=pack.stdin, mode="w|") as tar:
+                    info = plain(tarfile.TarInfo(top + "manifest.json"))
+                    info.size = len(manifest)
+                    tar.addfile(info, io.BytesIO(manifest))
+                    for n, p in names.items():
+                        info = plain(tar.gettarinfo(p, top + n))
+                        info.type, info.linkname, info.size = tarfile.REGTYPE, "", os.path.getsize(p)
+                        with open(p, "rb") as f:
+                            tar.addfile(info, f)
+                pack.stdin.close()
+                if pack.wait():
+                    raise OSError("zstd failed")
+            os.replace(target + ".part", target)
+        except BaseException:
+            if os.path.exists(target + ".part"):
+                os.unlink(target + ".part")
+            raise
+        print("%s: %d files, %d MB. It holds artwork of Apple and Microsoft: keep it private." % (target, len(names), os.path.getsize(target) // 1000000))
+        return 0 if whole else 1
+    # Import: into a folder of its own first, and only if every file is what the list says
+    if not os.path.isfile(file):
+        sys.exit("There is no file " + file)
+    with tempfile.TemporaryDirectory(prefix="korouitalgias-", dir="/var/tmp") as work:
+        unpack = subprocess.Popen(["zstd", "-q", "-d", "-c", os.path.abspath(file)], stdout=subprocess.PIPE)
+        left = None
+        try:
+            with tarfile.open(fileobj=unpack.stdout, mode="r|") as tar:
+                for t in tar:
+                    name = t.name.removeprefix(top)
+                    data = tar.extractfile(t).read() if t.isreg() else None
+                    if left is None:
+                        about = json.loads(data) if name == "manifest.json" and data else {}
+                        if about.get("format") != form:
+                            sys.exit("This is not an asset file of KoroUITalgias, or it was made by a newer version.")
+                        left = dict(about["files"])
+                        continue
+                    want = left.pop(name, None)
+                    parts = name.split("/")
+                    known = parts[0] == "pictures" and len(parts) == 2 or parts[0] == "skins" and len(parts) > 2 and parts[1] in needed
+                    if data is None or not want or not known or ".." in parts or "" in parts or hashlib.sha256(data).hexdigest() != want["sha256"]:
+                        sys.exit("Damaged or changed: %s. Nothing was imported." % name)
+                    os.makedirs(os.path.dirname(work + "/" + name), exist_ok=True)
+                    with open(work + "/" + name, "wb") as f:
+                        f.write(data)
+        except (tarfile.TarError, ValueError, KeyError, EOFError) as e:
+            sys.exit("The file cannot be read (%s). Nothing was imported." % e)
+        finally:
+            unpack.stdout.close()
+            unpack.wait()
+        if left:
+            sys.exit("The file is cut off: %d files are missing. Nothing was imported." % len(left))
+        for f in os.listdir(work + "/pictures") if os.path.isdir(work + "/pictures") else []:
+            if not os.path.exists(pictures + "/" + f):
+                os.makedirs(pictures, exist_ok=True)
+                shutil.copyfile(work + "/pictures/" + f, pictures + "/" + f)
+        code = 0
+        for s in skins():
+            if os.path.isdir(work + "/skins/" + s["id"]):
+                print("Artwork of " + s["name"], flush=True)
+                code = script(s, "unpack", work + "/skins/" + s["id"], env={**os.environ, "KOROUI_NO_BUILD": "" if build else "1"}).returncode or code
+    if not code:
+        print("Ready. Open KoroUITalgias to choose a skin, or run: koroui apply SKIN")
+    return code
 
 
 # ---- Without the Arch package
@@ -197,6 +486,7 @@ def install():
     put(ROOT + "/speaker/widget", DATA + "/plasma/plasmoids/" + WIDGET)
     put(ROOT + "/speaker/org.koroui.Speaker.service", DATA + "/dbus-1/services/org.koroui.Speaker.service", here)
     put(ROOT + "/speaker/widget/contents/icons/koroui-speaker.svg", DATA + "/icons/hicolor/scalable/apps/koroui-speaker.svg")
+    put(ROOT + "/speaker/51-korouitalgias-speaker.conf", RULE)
     put(ROOT + "/icons/korouitalgias.svg", DATA + "/icons/hicolor/scalable/apps/korouitalgias.svg")
     put(ROOT + "/app/org.koroui.qml.desktop", DATA + "/applications/org.koroui.qml.desktop", here)
     put(ROOT + "/app/korouitalgias-settings.desktop", DATA + "/plasma/systemsettings/externalmodules/korouitalgias.desktop", here)
@@ -222,7 +512,7 @@ def uninstall():
     speaker("remove")
     subprocess.run(["busctl", "--user", "call", "org.freedesktop.DBus", "/", "org.freedesktop.DBus", "ReloadConfig"], capture_output=True)
     for f in done:
-        if f.startswith((DATA + "/", HOME + "/.local/bin/")):
+        if f == RULE or f.startswith((DATA + "/", HOME + "/.local/bin/")):
             shutil.rmtree(f) if os.path.isdir(f) and not os.path.islink(f) else os.path.lexists(f) and os.unlink(f)
     os.unlink(STATE + "/installed.json")
     print("Removed. The skin in use stays; to leave it first: koroui apply original")
@@ -248,6 +538,10 @@ def main(a):
     if a[0] == "import" and len(a) == 3:
         skin = next((s for s in skins() if s["id"] == a[1]), None) or sys.exit("There is no skin called %s." % a[1])
         return script(skin, "import", os.path.abspath(a[2])).returncode
+    if a[:2] == ["assets", "export"] and len(a) in (2, 3):
+        return assets("export", a[2] if len(a) == 3 else None)
+    if a[:2] == ["assets", "import"] and (len(a) == 3 or len(a) == 4 and a[3] == "--no-build"):
+        return assets("import", a[2], build=len(a) == 3)
     if a[0] in ("system", "system-remove"):
         done = 0
         for s in skins():
@@ -255,13 +549,20 @@ def main(a):
             if state.get("active" if a[0] == "system" else "system") == "yes":
                 done = script(s, a[0]).returncode
         return done
-    if a[0] == "terminal" and len(a) == 2 and a[1] in ("system", "system-remove"):  # for the window
-        inner = '"%s" %s; echo; read -rp "Press Return to close this window."' % (os.path.realpath(__file__), a[1])
+    if a[0] == "terminal" and len(a) == 2 and a[1] in ("system", "system-remove", "matrix"):  # for the window
+        inner = '"%s" %s; echo; read -rp "Press Return to close this window."' % (os.path.realpath(__file__), "matrix add" if a[1] == "matrix" else a[1])
         for t in (["konsole", "-e"], ["alacritty", "-e"], ["xterm", "-e"]):
             if shutil.which(t[0]):
                 subprocess.Popen([*t, "bash", "-c", inner], start_new_session=True)
                 return 0
         sys.exit("No terminal was found. Run: koroui " + a[1])
+    if a[0] == "fx":
+        tool = ROOT + "/widgets/compiz/page/fx.py"
+        os.execvp("python3", ["python3", tool, *a[1:]])
+    if a[0] == "matrix" and a[1:] in (["add"], ["remove"]):
+        return matrix(a[1])
+    if a[0] == "wallpaper" and a[1:] in (["keep"], ["skin"]):
+        return wallpaper(a[1])
     if a[0] == "speaker" and a[1:] in (["add"], ["remove"]):
         return speaker(a[1])
     if a == ["install"]:

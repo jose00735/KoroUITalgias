@@ -20,8 +20,10 @@ PlasmoidItem {
     P5Support.DataSource {
         id: shell
         engine: "executable"
-        onNewData: (source, data) => disconnectSource(source)
+        onNewData: (source, data) => { disconnectSource(source); if (source.startsWith(root.tool)) root.wobbly = String(data.stdout).trim() === "on"; }
     }
+    property bool wobbly: false
+    readonly property string tool: "sh -c '\"${XDG_DATA_HOME:-$HOME/.local/share}/cupertino-surf/wobbly.sh\" "
     function run(command) { root.expanded = false; shell.connectSource(command); }
 
     component Aqua: Gradient {
@@ -57,11 +59,14 @@ PlasmoidItem {
         Layout.preferredWidth: 470; Layout.minimumWidth: 470; Layout.maximumWidth: 470
         Layout.preferredHeight: wanted; Layout.minimumHeight: wanted; Layout.maximumHeight: wanted
 
-        // list rows first, then the two lines at the bottom
+        // list rows first, then the lines at the bottom
         property int footer: -1
+        readonly property var wobblyWord: /^(wob|comp|jel|gel)/i
+        readonly property bool asksWobbly: wobblyWord.test(field.text.trim())
+        readonly property var lines: (asksWobbly ? ["wobbly"] : []).concat(["finder", "preferences"])
         function choose(step) {
             if (!typed) return;
-            const total = list.count + 2;
+            const total = list.count + lines.length;
             const now = footer < 0 ? list.currentIndex : list.count + footer;
             const next = (now + step + total) % total;
             if (next < list.count) { footer = -1; list.currentIndex = next; } else { footer = next - list.count; }
@@ -75,8 +80,9 @@ PlasmoidItem {
             if (i >= 0 && i < list.count) { footer = -1; list.currentIndex = i; }
         }
         function open(reveal) {
-            if (footer === 0) return showAll();
-            if (footer === 1) return root.run("kcmshell6 kcm_plasmasearch");
+            if (lines[footer] === "wobbly") return shell.connectSource(root.tool + "toggle'");
+            if (lines[footer] === "finder") return showAll();
+            if (lines[footer] === "preferences") return root.run("kcmshell6 kcm_plasmasearch");
             if (list.count === 0 || results.querying && list.currentIndex < 0) { pending = true; return; }
             const index = results.index(Math.max(0, list.currentIndex), 0);
             if (reveal && list.currentItem && list.currentItem.actions && list.currentItem.actions.length) results.runAction(index, 0);
@@ -92,7 +98,7 @@ PlasmoidItem {
         Connections {
             target: root
             function onExpandedChanged() {
-                if (root.expanded) { field.forceActiveFocus(); field.selectAll(); } else { field.text = ""; panel.footer = -1; panel.pending = false; }
+                if (root.expanded) { shell.connectSource(root.tool + "show'"); field.forceActiveFocus(); field.selectAll(); } else { field.text = ""; panel.footer = -1; panel.pending = false; }
             }
         }
         Component.onCompleted: field.forceActiveFocus()
@@ -119,7 +125,7 @@ PlasmoidItem {
                     selectionColor: "#b5d5ff"; selectedTextColor: "#111"
                     focus: true
                     Accessible.name: "Spotlight search"
-                    onTextChanged: { panel.footer = -1; panel.pending = false; list.currentIndex = 0; }
+                    onTextChanged: { panel.footer = panel.wobblyWord.test(text.trim()) ? 0 : -1; panel.pending = false; list.currentIndex = 0; }
                     Keys.onPressed: event => {
                         const jump = event.modifiers & (Qt.ControlModifier | Qt.MetaModifier);
                         event.accepted = true;
@@ -229,7 +235,7 @@ PlasmoidItem {
             width: parent.width
             visible: panel.typed
             Repeater {
-                model: [list.count || results.querying ? "Show All in Finder…" : "No Results. Search in Finder…", "Spotlight Preferences…"]
+                model: panel.lines
                 Item {
                     id: line
                     required property int index
@@ -238,7 +244,18 @@ PlasmoidItem {
                     width: foot.width; height: panel.rowHeight + 2
                     Rectangle { width: parent.width; height: 1; color: root.dark ? "#24ffffff" : "#1f000000" }
                     Rectangle { anchors { fill: parent; topMargin: 1 } visible: line.chosen; gradient: Aqua {} }
-                    Text { x: panel.side; height: parent.height; verticalAlignment: Text.AlignVCenter; text: line.modelData; font.pixelSize: 13; color: line.chosen ? "white" : root.dark ? "#f0f0f0" : "#141414" }
+                    Text { x: panel.side; height: parent.height; verticalAlignment: Text.AlignVCenter; text: ({ wobbly: "Wobbly Windows", finder: list.count || results.querying ? "Show All in Finder…" : "No Results. Search in Finder…", preferences: "Spotlight Preferences…" })[line.modelData]; font.pixelSize: 13; color: line.chosen ? "white" : root.dark ? "#f0f0f0" : "#141414" }
+                    // The switch of a Mac: green, with a round knob
+                    Rectangle {
+                        visible: line.modelData === "wobbly"
+                        anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        width: 34; height: 18; radius: 9
+                        color: root.wobbly ? "#4cd564" : root.dark ? "#5a5a5c" : "#d4d4d4"; border { width: 1; color: "#30000000" }
+                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Rectangle { x: root.wobbly ? 17 : 1; y: 1; width: 16; height: 16; radius: 8; color: "white"; border { width: 1; color: "#30000000" } Behavior on x { NumberAnimation { duration: 120 } } }
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.name: "Wobbly Windows"
+                    }
                     MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: panel.footer = line.index; onClicked: { panel.footer = line.index; panel.open(false); } }
                 }
             }

@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Compiz Fusion"
+            },
+            {
+                "Name": "KoroUITalgias"
+            }
+        ],
+        "Category": "KoroUITalgias",
+        "Description": "Switch windows with Cover, Flip or Ring",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Shift and Ring Switcher (Compiz)"
+    }
+}

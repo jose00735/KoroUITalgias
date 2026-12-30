@@ -11,7 +11,7 @@ Theme=CupertinoSurf
 name=CupertinoSurf
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.kwin.aurorae
+library=org.kde.kwin.aurorae.v2
 theme=__aurorae__svg__CupertinoSurf
 ButtonsOnLeft=XIA
 ButtonsOnRight=

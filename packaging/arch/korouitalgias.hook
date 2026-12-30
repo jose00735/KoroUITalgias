@@ -12,6 +12,10 @@ Target = gwenview
 Target = vlc-gui-qt
 Target = plasma-login-manager
 Target = kscreenlocker
+Target = alacritty
+Target = baloo
+Target = kwin
+Target = kdecoration
 
 [Action]
 Description = Checking compiled apps of the skins...

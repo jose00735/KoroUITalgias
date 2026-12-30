@@ -9,7 +9,7 @@ APPS={"system-file-manager org.kde.dolphin dolphin":"Finder","systemsettings org
 "skanlite org.kde.skanlite scanner":"ImageCapture","font-viewer kfontview preferences-desktop-font preferences-desktop-font-installer":"Font_Book_appicon","timemachine kup org.kde.kup deja-dup preferences-system-time-machine":"TimeMachine",
 "knights org.kde.knights gnome-chess":"Chess_Chess","knotes org.kde.knotes":"Stickies","internet-chat org.kde.neochat telegram":"Messages_Messages","map-globe marble org.kde.marble":"maps","xorg":"X11","transmission transmission-qt ktorrent org.kde.ktorrent":"Transmission_Transmission",
 "launchpad view-app-grid":"Launchpad","mission-control":"Mission_Control","preferences-desktop-screensaver":"System_Preferences_ScreenSaverIcon","calibre foliate org.kde.arianna":"iBook_iBooksAppIcon","facetime linphone":"FaceTime","tasks org.kde.zanshin":"Reminders_Reminders","notes kwrite org.kde.kwrite":"Notes_Notes","dashboard":"Dashboard"}
-PLACES={"folder inode-directory folder-blue":"GenericFolderIcon","folder-open":"OpenFolderIcon","user-home folder-home":"UsersFolderIcon","user-desktop folder-desktop":"DesktopFolderIcon","folder-documents folder-text":"DocumentsFolderIcon","folder-download folder-downloads":"DownloadsFolder",
+PLACES={"folder inode-directory":"GenericFolderIcon","folder-open":"OpenFolderIcon","user-home folder-home":"UsersFolderIcon","user-desktop folder-desktop":"DesktopFolderIcon","folder-documents folder-text":"DocumentsFolderIcon","folder-download folder-downloads":"DownloadsFolder",
 "folder-videos folder-video":"MovieFolderIcon","folder-pictures folder-image folder-images":"PicturesFolderIcon","folder-publicshare folder-public":"PublicFolderIcon","folder-applications":"ApplicationsFolderIcon","folder-development folder-projects":"DeveloperFolderIcon","folder-remote folder-network network-workgroup":"GenericSharepoint",
 "folder-saved-search folder-smart":"SmartFolderIcon","folder-system":"SystemFolderIcon","folder-library":"LibraryFolderIcon","folder-html folder-sites":"SitesFolderIcon","folder-utilities applications-utilities":"UtilitiesFolder","folder-group":"GroupFolder"}
 MIMES={"text-plain text-x-generic unknown":"TextEdit_txt","text-html":"TextEdit_html","application-rtf text-rtf":"TextEdit_rtf","application-pdf":"Preview_pdf","image-png":"Preview_png","image-jpeg":"Preview_jpeg","image-gif":"Preview_gif","image-tiff":"Preview_tiff","image-bmp":"Preview_bmp","image-x-icon image-vnd.microsoft.icon":"Preview_ico",
@@ -60,6 +60,7 @@ def icons():
                     os.symlink(names_[0]+".png",l)
     if missing: raise SystemExit("icon sources missing: %s"%missing)
     with ThreadPoolExecutor(6) as ex: list(ex.map(lambda j:subprocess.run(["magick",j[0],"-resize","%dx%d"%(j[1],j[1]),"-strip","PNG32:"+j[2]],check=True),jobs))
+    sys.path.insert(0,b.ROOT+"/tools"); from foldercolors import tint; tint(base+"/places",205,("blue",))
     # KDE maps unknown audio-*, video-*, ... names to file type icons before trying Breeze, so carry Breeze's own copies
     import re; extra=[]
     for f in glob.glob("/usr/share/icons/breeze/*/*/*.svg"):
@@ -77,6 +78,13 @@ def icons():
     for d in dirs: c,z=d.split("/"); lo,hi=SIZES[int(z)]; t+="\n[%s]\nSize=%s\nMinSize=%d\nMaxSize=%d\nContext=%s\nType=Scalable\n"%(d,z,lo,hi,C[c])
     for d in extra: c,z=d.split("/breeze-"); t+="\n[%s]\nSize=%s\nContext=%s\nType=Fixed\n"%(d,z,dict(actions="Actions",status="Status",devices="Devices",emblems="Emblems",preferences="Categories")[c])
     open(base+"/index.theme","w").write(t+"\n[apps/scalable]\nSize=22\nMinSize=8\nMaxSize=512\nContext=Applications\nType=Scalable\n")
+def startup(out,sound,root):
+    """startup.py and startup.wav, for the login screen (login/) and for the desktop (startup/). The Windows 7 skin uses this too"""
+    shutil.rmtree(out+"/startup",ignore_errors=True)
+    for d in("login","startup"):
+        os.makedirs(out+"/"+d,exist_ok=True); shutil.copy(root+"/tools/startup.py",out+"/"+d+"/"); shutil.copyfile(sound,out+"/"+d+"/startup.wav")
+    shutil.copy(root+"/src/shell/startupsound.conf",out+"/startup/"); shutil.copy(root+"/src/shell/koroui-startup.service",out+"/login/")
+
 def package():
     import build as b
     p="plasma/look-and-feel/"+b.LNF; shutil.copytree(b.ROOT+"/src/look-and-feel",b.OUT+"/"+p,dirs_exist_ok=True)
@@ -92,6 +100,8 @@ def package():
     import sounds; sounds.build(b.OUT+"/sounds/"+b.ID,b.NAME)
     A=b.OUT+"/icons/CupertinoSurf/apps/scalable"; preficons.build(A); preficons.apps(A)
     L=b.OUT+"/login"; shutil.rmtree(L,ignore_errors=True); preficons.login(L); shutil.copy(b.ROOT+"/src/login/Main.qml",L)
+    # The chime of a starting Mac: yours if you have one, otherwise ours. The login screen and the desktop look for it here
+    chime=b.ROOT+"/assets/drop-in/startup.wav"; startup(b.OUT,chime if os.path.exists(chime) else b.OUT+"/sounds/%s/stereo/desktop-login.wav"%b.ID,b.ROOT)
     # Shut down dialog, volume pop-up and the files that point Plasma to them
     X=b.OUT+"/extras"; shutil.rmtree(X,ignore_errors=True); sh=X+"/plasma/shells/org.cupertinosurf.shell"
     shutil.copytree(b.ROOT+"/src/logout",sh); preficons.dialogs(sh+"/contents/logout"); b.wr("extras/plasma/shells/org.cupertinosurf.shell/metadata.json",b.META("org.cupertinosurf.shell","","Only used for the shut down dialog and the lock screen",KPackageStructure="Plasma/Shell",**{"X-Plasma-APIVersion":"2"}))
@@ -102,7 +112,7 @@ def package():
     shutil.copytree(b.ROOT+"/src/spotlight",b.OUT+"/plasma/plasmoids/org.cupertinosurf.spotlight",dirs_exist_ok=True); preficons.glyphs(A)
     shutil.copytree(b.ROOT+"/src/applemenu",b.OUT+"/plasma/plasmoids/org.cupertinosurf.applemenu",dirs_exist_ok=True)
     # System Preferences: its window is compiled; without a compiler or on another computer the package brings it
-    prefs=b.OUT+"/apps/preferences"; shutil.copytree(b.ROOT+"/src/preferences",prefs,dirs_exist_ok=True)
+    prefs=b.OUT+"/apps/preferences"; shutil.copytree(b.ROOT+"/src/preferences",prefs,dirs_exist_ok=True); shutil.copytree(b.ROOT+"/../../widgets/compiz/page",prefs,dirs_exist_ok=True)
     for f in("main.cpp","build.sh"): os.unlink(prefs+"/"+f)
     if shutil.which("g++") and subprocess.run(["bash",b.ROOT+"/src/preferences/build.sh",prefs+"/koroui-preferences"]).returncode: print("System Preferences could not be compiled; a simple window opens instead.")
     for d in("konsole","kxmlgui5","yakuake"): shutil.copytree(b.ROOT+"/src/apps/"+d,b.OUT+"/apps/"+d,dirs_exist_ok=True)
@@ -117,7 +127,8 @@ def package():
                 t=re.sub(r'(stop-color|rect [^>]*fill)="(#[0-9a-f]{6})"',lambda m:'%s="%s"'%(m[1],hexmap(tone,m[2])),t); t=re.sub(r'(stroke|g fill)="(#[0-9a-f]{3,6})"',lambda m:'%s="%s"'%(m[1],hexmap(ink,m[2])),t)
             open(K+"/%s-dark/%s"%(d,os.path.basename(f)),"w").write(t)
     # Cube between desktops
-    e="kwin/effects/cupertinosurf_cube"; shutil.rmtree(b.OUT+"/"+e,ignore_errors=True); shutil.copytree(b.ROOT+"/src/cube",b.OUT+"/"+e)
+    e="kwin/effects/cupertinosurf_cube"; shutil.rmtree(b.OUT+"/"+e,ignore_errors=True); shutil.copytree(b.ROOT+"/../../widgets/cube",b.OUT+"/"+e)
+    e="kwin/effects/koroui_dodge"; shutil.rmtree(b.OUT+"/"+e,ignore_errors=True); shutil.copytree(b.ROOT+"/../../widgets/dodge",b.OUT+"/"+e)
     # App switcher
     t="kwin/tabbox/"+b.ID; shutil.copytree(b.ROOT+"/src/tabbox",b.OUT+"/"+t,dirs_exist_ok=True)
     b.wr(t+"/metadata.json",b.META(b.ID,"","Dark row of large icons",KPackageStructure="KWin/WindowSwitcher"))

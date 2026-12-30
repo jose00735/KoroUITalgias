@@ -19,6 +19,7 @@ if [ "${1:-}" = --all ]; then
   [ -f "$here/dist/plasma/look-and-feel/$LNF/metadata.json" ] || { "$here/tools/fetch.sh"; "$here/build.py"; }
   mode=(); [ ! -f "$STATE/complete" ] || mode=(--update)
   CUPERTINO_ALL=1 "$here/install.sh" "${mode[@]}" --login
+  sudo "$here/tools/glass.sh" install || true; refresh_frame
   exec "$here/tools/apps.sh"
 fi
 if [ "${1:-}" = --mode ]; then shift; exec "$here/tools/mode.sh" "$@"; fi
@@ -66,7 +67,7 @@ plasma-apply-lookandfeel -a "$LNF" $reset
 kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle kvantum
 kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ID"
 kwriteconfig6 --file plasmarc --group Theme --key name "$ID"
-k --key library org.kde.kwin.aurorae; k --key theme "__aurorae__svg__$ID"
+k --key library "$(frame_engine)"; k --key theme "__aurorae__svg__$ID"
 # Lucida Grande if you have it installed, otherwise Inter, written in the format Qt 6 expects
 font=Inter; [ -z "$(fc-list 'Lucida Grande')" ] || font="Lucida Grande"
 if [ -n "$(fc-list "$font")" ]; then
@@ -85,7 +86,7 @@ if [ -n "$wall" ]; then mkdir -p "$DATA/wallpapers/$ID"; cp "$wall" "$DATA/wallp
 fi
 [ -e "$wall" ] && plasma-apply-wallpaperimage "$wall" >/dev/null || true
 fi
-apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; [ -n "$reset" ] || { apply_clock; apply_panels; }; apply_desktop; [ -z "$reset" ] || load_pins
+apply_gtk; apply_feel; apply_apps; [ "$mode" = light ] || apply_mode dark; if [ -n "$reset" ]; then stop_shell; start_shell; else apply_clock; apply_panels; fi; apply_desktop; [ -z "$reset" ] || load_pins
 echo "Theme applied. Log out and back in so every app picks it up."
 
 # 4. Login screen

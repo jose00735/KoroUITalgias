@@ -2,6 +2,7 @@
 var bar = new Panel;
 bar.location = "bottom"; bar.height = 40; bar.floating = false; bar.lengthMode = "fill"; bar.hiding = "none";
 var start = bar.addWidget("org.koroui.seven.start"); start.globalShortcut = "Alt+F1";
+var search = bar.addWidget("org.koroui.seven.search"); search.globalShortcut = "Meta+Space";
 var tasks = bar.addWidget("org.kde.plasma.icontasks");
 tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", ["preferred://browser", "preferred://filemanager", "applications:vlc.desktop"]);

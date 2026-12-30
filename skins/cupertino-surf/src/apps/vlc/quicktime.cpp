@@ -18,6 +18,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScreen>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QSvgRenderer>
@@ -328,12 +329,21 @@ QuickTimeStrip::QuickTimeStrip( QWidget *w ) : QWidget( w ), host( w )
 }
 
 static QSize picture; // what the video last asked for
+static QPointer<QWidget> player;
+
+// A video opens in a window of at most this part of the screen, however large it is. After that you can make it any size
+static QSize modest( const QSize &wanted, const QWidget *w )
+{
+    const QScreen *s = w && w->screen() ? w->screen() : QGuiApplication::primaryScreen();
+    const QSize most = s ? s->availableGeometry().size() * .6 : wanted;
+    return wanted.width() > most.width() || wanted.height() > most.height() ? wanted.scaled( most, Qt::KeepAspectRatio ) : wanted;
+}
 
 QSize quicktimeSize( int w, int h )
 {
     if( !QuickTime::wanted() ) return QSize( w, h );
     picture = QSize( w, h );
-    return QSize( w + 2 * EDGE, h + 2 * EDGE );
+    return modest( picture, player ) + QSize( 2 * EDGE, 2 * EDGE );
 }
 
 static void paintStrip( QPainter &q, const QRect &r, bool on )
@@ -364,7 +374,13 @@ void QuickTimeStrip::paintEvent( QPaintEvent * )
 }
 void QuickTimeStrip::mousePressEvent( QMouseEvent *e )
 {
-    if( e->button() == Qt::LeftButton && host->windowHandle() ) host->windowHandle()->startSystemMove();
+    // Only a drag moves the window: KWin takes the pointer then, and a double click would never arrive
+    if( e->button() == Qt::LeftButton ) grab = e->globalPosition().toPoint();
+}
+void QuickTimeStrip::mouseMoveEvent( QMouseEvent *e )
+{
+    if( !( e->buttons() & Qt::LeftButton ) || ( e->globalPosition().toPoint() - grab ).manhattanLength() < 4 ) return;
+    if( host->windowHandle() ) host->windowHandle()->startSystemMove();
 }
 void QuickTimeStrip::mouseDoubleClickEvent( QMouseEvent * ) { host->isMaximized() ? host->showNormal() : host->showMaximized(); }
 
@@ -404,8 +420,9 @@ static KWindowShadow *softShadow( QObject *parent, qreal dpr )
 }
 
 QuickTime::QuickTime( intf_thread_t *_p_intf, MainInterface *w )
-    : QObject( w ), p_intf( _p_intf ), window( w ), middle( w->centralWidget() ), edges( w ), video( false )
+    : QObject( w ), p_intf( _p_intf ), window( w ), middle( w->centralWidget() ), edges( w ), video( false ), grown( false )
 {
+    player = w;
     w->setWindowFlag( Qt::FramelessWindowHint );
     // The strip lies on top of the picture. Like the picture it needs an X window of its own, but its neighbours do not
     QCoreApplication::setAttribute( Qt::AA_DontCreateNativeWidgetSiblings );
@@ -430,8 +447,22 @@ QuickTime::QuickTime( intf_thread_t *_p_intf, MainInterface *w )
     }
     panel = new QuickTimePanel( p_intf, w );
 
-    connect( THEMIM->getIM(), &InputManager::voutChanged, this, [this]( bool on ) { video = on; edges.video = on; edges.place(); still.invalidate(); } );
+    connect( THEMIM->getIM(), &InputManager::voutChanged, this, [this]( bool on ) { video = on; grown = on; edges.video = on; edges.place(); still.invalidate(); settle.start(); } );
         // The picture is another program's window as far as Qt knows, so look where the pointer is
+    // A moment after the window opened or a video started: the right size, and all of it on the screen. Never after that
+    settle.setSingleShot( true ); settle.setInterval( 150 );
+    connect( &settle, &QTimer::timeout, this, [this] {
+        if( !grown ) return;
+        grown = false;
+        if( window->isMaximized() || window->isFullScreen() || window->isMinimized() || !window->screen() || edges.dragging() ) return;
+        const QRect all = window->screen()->availableGeometry();
+        QRect now = window->geometry();
+        // The shape of the picture, so there are no black bars
+        const QSize fit = modest( video && !picture.isEmpty() ? picture : now.size(), window ).expandedTo( window->minimumSize() );
+        now.setSize( fit );
+        now.moveTo( qMax( all.left(), qMin( now.left(), all.right() + 1 - now.width() ) ), qMax( all.top(), qMin( now.top(), all.bottom() + 1 - now.height() ) ) );
+        if( now != window->geometry() ) window->setGeometry( now );
+    } );
     watch.setInterval( 80 );
     connect( &watch, &QTimer::timeout, this, &QuickTime::follow );
     watch.start();
@@ -501,7 +532,14 @@ QuickTimeEdges::~QuickTimeEdges()
 void QuickTimeEdges::place()
 {
     if( !display ) return;
-    if( host->isFullScreen() || host->isMaximized() ) { for( auto s : strips ) XUnmapWindow( display, s ); XFlush( display ); return; }
+    if( host->isFullScreen() || host->isMaximized() )
+    {
+        for( auto s : strips ) XUnmapWindow( display, s );
+        // A maximized window has nothing to pull at, but its title still belongs above the video
+        if( title && !host->isFullScreen() ) XRaiseWindow( display, title );
+        XFlush( display );
+        return;
+    }
     const qreal k = host->devicePixelRatioF();
     const int w = qRound( host->width() * k ), h = qRound( host->height() * k ), side = qRound( 8 * k ), top = qRound( 4 * k ), corner = qRound( 18 * k );
     const QRect at[] = { { 0, 0, side - 2, top }, { side - 2, 0, w - 2 * side + 4, top }, { w - side + 2, 0, side - 2, top }, { w - side, qRound( STRIP * k ), side, h - corner - qRound( STRIP * k ) },
@@ -572,11 +610,16 @@ bool QuickTime::eventFilter( QObject *o, QEvent *e )
             shape();
             edges.place();
             if( panel->isVisible() && !panel->dragging() ) panel->place();
+            if( grown ) settle.start();
         }
         else if( e->type() == QEvent::ActivationChange ) middle->update(), strip->update();
         else if( e->type() == QEvent::Show && window->windowHandle() && !window->property( "shadow" ).toBool() )
         {
             window->setProperty( "shadow", true );
+            // It may have been closed maximized. It opens as a window again
+            QTimer::singleShot( 0, window, [w = window] { if( w->isMaximized() ) w->showNormal(); } );
+            grown = true;
+            settle.start();
             auto shadow = softShadow( this, window->devicePixelRatioF() );
             shadow->setWindow( window->windowHandle() );
             shadow->create();

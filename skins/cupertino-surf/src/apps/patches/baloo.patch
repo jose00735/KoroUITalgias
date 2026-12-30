@@ -1,0 +1,771 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 39b1834..c723c27 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -67,6 +67,8 @@ find_package(Qt6 ${REQUIRED_QT_VERSION} REQUIRED NO_MODULE COMPONENTS Core DBus
+ find_package(KF6 ${KF_DEP_VERSION} REQUIRED COMPONENTS CoreAddons Config DBusAddons I18n IdleTime Solid FileMetaData Crash KIO)
+ 
+ find_package(LMDB)
++find_package(PkgConfig REQUIRED)
++pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET GLOBAL libzstd)
+ set_package_properties(LMDB
+     PROPERTIES
+         DESCRIPTION "Lightning Memory-Mapped Database (LMDB)"
+diff --git a/autotests/unit/codecs/doctermscodectest.cpp b/autotests/unit/codecs/doctermscodectest.cpp
+index 59e3d74..521dd78 100644
+--- a/autotests/unit/codecs/doctermscodectest.cpp
++++ b/autotests/unit/codecs/doctermscodectest.cpp
+@@ -24,6 +24,19 @@ private Q_SLOTS:
+         QVector<QByteArray> vec2 = DocTermsCodec::decode(arr);
+         QCOMPARE(vec2, vec);
+     }
++
++    void testMany()
++    {
++        // Longer than the 255 bytes that can be shared, the same beginning, and enough to be compressed
++        QVector<QByteArray> vec = {QByteArray(300, 'a'), QByteArray(301, 'a')};
++        for (int i = 1000; i < 3000; ++i) {
++            vec << "term" + QByteArray::number(i);
++        }
++        const QByteArray arr = DocTermsCodec::encode(vec);
++        QCOMPARE(DocTermsCodec::decode(arr), vec);
++        QVERIFY(arr.size() < 2000 * 4);
++        QVERIFY(DocTermsCodec::decode(arr.first(arr.size() / 2)).isEmpty());
++    }
+ };
+ 
+ QTEST_MAIN(DocTermsCodecTest)
+diff --git a/autotests/unit/codecs/positioncodectest.cpp b/autotests/unit/codecs/positioncodectest.cpp
+index b7ac4ab..85c45ad 100644
+--- a/autotests/unit/codecs/positioncodectest.cpp
++++ b/autotests/unit/codecs/positioncodectest.cpp
+@@ -5,7 +5,6 @@
+     SPDX-License-Identifier: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
+ */
+ 
+-#include <QCryptographicHash>
+ #include <QTest>
+ #include "positioncodec.h"
+ #include "positioninfo.h"
+@@ -23,6 +22,7 @@ private Q_SLOTS:
+     void checkEncodeOutput();
+     void checkEncodeOutput2();
+     void checkEncodeOutput3();
++    void checkDamaged();
+ private:
+     QVector<PositionInfo> m_data;
+     QVector<PositionInfo> m_data2;
+@@ -73,9 +73,7 @@ void PositionCodecTest::initTestCase()
+ void PositionCodecTest::checkEncodeOutput()
+ {
+     const QByteArray ba = PositionCodec::encode(m_data);
+-    QCOMPARE(ba.size(), 409000);
+-    const QByteArray md5 = QCryptographicHash::hash(ba, QCryptographicHash::Md5).toHex();
+-    QCOMPARE(md5, QByteArray("ae49eb3279bdda36ef91d29ce3c94c2c"));
++    QVERIFY(ba.size() < 409000);
+     // and now decode the whole stuff
+     QVector<PositionInfo> decodedData = PositionCodec::decode(ba);
+     QCOMPARE(m_data, decodedData);
+@@ -84,9 +82,7 @@ void PositionCodecTest::checkEncodeOutput()
+ void PositionCodecTest::checkEncodeOutput2()
+ {
+     const QByteArray ba = PositionCodec::encode(m_data2);
+-    QCOMPARE(ba.size(), (8 + 1 + 10) * 5000); // DocId, VarInt32 len, DiffVarInt position
+-    const QByteArray md5 = QCryptographicHash::hash(ba, QCryptographicHash::Md5).toHex();
+-    QCOMPARE(md5, QByteArray("2f3710246331002e2332dce560ccd783"));
++    QVERIFY(ba.size() < (8 + 1 + 10) * 5000);
+     // and now decode the whole stuff
+     QVector<PositionInfo> decodedData = PositionCodec::decode(ba);
+     QCOMPARE(m_data2, decodedData);
+@@ -95,12 +91,23 @@ void PositionCodecTest::checkEncodeOutput2()
+ void PositionCodecTest::checkEncodeOutput3()
+ {
+     const QByteArray ba = PositionCodec::encode(m_data3);
+-    QCOMPARE(ba.size(), (8 + 3 + (2 * 30000)) * 200); // DocId, VarInt32 len, DiffVarInt position
+-    const QByteArray md5 = QCryptographicHash::hash(ba, QCryptographicHash::Md5).toHex();
+-    QCOMPARE(md5, QByteArray("79e942003c082073b4cee8e376fffdaa"));
++    QVERIFY(ba.size() < (8 + 3 + (2 * 30000)) * 200);
+     // and now decode the whole stuff
+     QVector<PositionInfo> decodedData = PositionCodec::decode(ba);
+     QCOMPARE(m_data3, decodedData);
+ }
+ 
++void PositionCodecTest::checkDamaged()
++{
++    // Small and stored as it is, large and compressed: cut anywhere, neither may crash or give half a list
++    const PositionInfo one = m_data2.at(7);
++    for (const auto& list : {QVector<PositionInfo>{one}, m_data2.first(300)}) {
++        const QByteArray ba = PositionCodec::encode(list);
++        QCOMPARE(PositionCodec::decode(ba), list);
++        for (qsizetype size = 0; size < ba.size(); ++size) {
++            QVERIFY(PositionCodec::decode(ba.first(size)).isEmpty());
++        }
++    }
++}
++
+ #include "positioncodectest.moc"
+diff --git a/autotests/unit/codecs/postingcodectest.cpp b/autotests/unit/codecs/postingcodectest.cpp
+index 39f599d..4b87ea9 100644
+--- a/autotests/unit/codecs/postingcodectest.cpp
++++ b/autotests/unit/codecs/postingcodectest.cpp
+@@ -26,18 +26,27 @@ private Q_SLOTS:
+         QCOMPARE(vec2, vec);
+     }
+ 
+-    void testDecodeRejectsAPartialEntry()
++    void testSizes()
+     {
+-        // A length that is not a multiple of sizeof(quint64) means the value
+-        // is damaged, so none of it is trusted.
+-        const QVector<quint64> vec = {1, 2, 9, 12};
+-        QByteArray arr = PostingCodec::encode(vec);
+-        arr.chop(3); // three whole entries plus five trailing bytes
+-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("not a multiple")));
+-        QCOMPARE(PostingCodec::decode(arr), QVector<quint64>{});
++        // Every length, so that the form with the extra byte is among them, with one and with two devices
++        for (int devices = 1; devices <= 2; ++devices) {
++            QVector<quint64> vec;
++            for (quint64 i = 1; i <= 2000; ++i) {
++                vec << (((i * i * 37) << 32) | (i % devices ? 0xfedcba98u : 0x10302u));
++                const QByteArray arr = PostingCodec::encode(vec);
++                QVERIFY(arr.size() <= vec.size() * 8);
++                QCOMPARE(PostingCodec::decode(arr), vec);
++            }
++            QVERIFY(PostingCodec::encode(vec).size() < vec.size() * 8);
++        }
++        const QVector<quint64> extremes = {1, 0xffffffffu, quint64(1) << 32, ~quint64(0) - 1, ~quint64(0)};
++        QCOMPARE(PostingCodec::decode(PostingCodec::encode(extremes)), extremes);
++    }
+ 
+-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("not a multiple")));
+-        QCOMPARE(PostingCodec::decode(QByteArray(5, 'x')), QVector<quint64>{});
++    void testDecodeRejectsAPartialEntry()
++    {
++        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("damaged value")));
++        QCOMPARE(PostingCodec::decode(QByteArray(5, '\xff')), QVector<quint64>{});
+     }
+ };
+ 
+diff --git a/src/codecs/CMakeLists.txt b/src/codecs/CMakeLists.txt
+index bf6b74c..097fd81 100644
+--- a/src/codecs/CMakeLists.txt
++++ b/src/codecs/CMakeLists.txt
+@@ -12,5 +12,6 @@ add_library(KF6::BalooCodecs ALIAS KF6BalooCodecs)
+ set_property(TARGET KF6BalooCodecs PROPERTY POSITION_INDEPENDENT_CODE ON)
+ target_link_libraries(KF6BalooCodecs
+     Qt6::Core
++    PkgConfig::ZSTD
+     KF6::CoreAddons
+ )
+diff --git a/src/codecs/coding.cpp b/src/codecs/coding.cpp
+index 5ff9149..e40c157 100644
+--- a/src/codecs/coding.cpp
++++ b/src/codecs/coding.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include "coding.h"
+ 
++#include <memory>
++#include <zstd.h>
++
+ namespace Baloo {
+ 
+ static inline int encodeVarint32Internal(char* dst, quint32 v) {
+@@ -107,4 +110,103 @@ const char *getVarint32PtrFallback(const char *p, const char *limit, quint32 &va
+     return nullptr;
+ }
+ 
++void putVarint64(QByteArray &dst, quint64 value)
++{
++    char buffer[10];
++    int size = 0;
++    while (value >= 128) {
++        buffer[size++] = static_cast<char>(value | 128);
++        value >>= 7;
++    }
++    buffer[size++] = static_cast<char>(value);
++    dst.append(buffer, size);
++}
++
++const char *getVarint64Ptr(const char *p, const char *limit, quint64 &value)
++{
++    quint64 result = 0;
++    for (int shift = 0; shift <= 63 && p < limit; shift += 7) {
++        const quint64 byte = static_cast<unsigned char>(*p++);
++        result |= (byte & 127) << shift;
++        if (!(byte & 128)) {
++            value = result;
++            return p;
++        }
++    }
++    return nullptr;
++}
++
++void putDocId(QByteArray &dst, quint64 id, quint64 &previous)
++{
++    const quint32 inodeStep = static_cast<quint32>(id >> 32) - static_cast<quint32>(previous >> 32);
++    const quint32 device = static_cast<quint32>(id);
++    const bool otherDevice = device != static_cast<quint32>(previous);
++
++    putVarint64(dst, (static_cast<quint64>(inodeStep) << 1) | (otherDevice ? 1 : 0));
++    if (otherDevice) {
++        putVarint64(dst, device);
++    }
++    previous = id;
++}
++
++const char *getDocId(const char *p, const char *limit, quint64 &id, quint64 &previous)
++{
++    quint64 step = 0;
++    p = getVarint64Ptr(p, limit, step);
++    if (!p) {
++        return nullptr;
++    }
++    quint64 device = static_cast<quint32>(previous);
++    if (step & 1) {
++        p = getVarint64Ptr(p, limit, device);
++        if (!p) {
++            return nullptr;
++        }
++    }
++    const quint32 inode = static_cast<quint32>(previous >> 32) + static_cast<quint32>(step >> 1);
++    id = (static_cast<quint64>(inode) << 32) | static_cast<quint32>(device);
++    previous = id;
++    return p;
++}
++
++QByteArray squeeze(const QByteArray &plain)
++{
++    Q_ASSERT(plain.isEmpty() || plain.at(0) != 1);
++    if (plain.size() < 64) {
++        return plain;
++    }
++    // Making a context is slow, and this runs for every changed term
++    static thread_local const std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> context(ZSTD_createCCtx(), &ZSTD_freeCCtx);
++
++    QByteArray out(1 + ZSTD_compressBound(plain.size()), Qt::Uninitialized);
++    out[0] = 1;
++    const size_t size = ZSTD_compressCCtx(context.get(), out.data() + 1, out.size() - 1, plain.constData(), plain.size(), 1);
++    if (ZSTD_isError(size) || size + 1 >= size_t(plain.size())) {
++        return plain;
++    }
++    out.truncate(size + 1);
++    return out;
++}
++
++QByteArray unsqueeze(const QByteArray &stored)
++{
++    if (stored.isEmpty() || stored.at(0) != 1) {
++        return stored;
++    }
++    static thread_local const std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> context(ZSTD_createDCtx(), &ZSTD_freeDCtx);
++
++    const char *data = stored.constData() + 1;
++    const size_t dataSize = stored.size() - 1;
++    const auto size = ZSTD_getFrameContentSize(data, dataSize);
++    // Also covers the two error values. A damaged value must not ask for all the memory
++    if (size == 0 || size > (1ULL << 32)) {
++        return {};
++    }
++    QByteArray out(static_cast<qsizetype>(size), Qt::Uninitialized);
++    if (ZSTD_decompressDCtx(context.get(), out.data(), out.size(), data, dataSize) != size) {
++        return {};
++    }
++    return out;
++}
++
+ }
+diff --git a/src/codecs/coding.h b/src/codecs/coding.h
+index 2b5da76..af7513b 100644
+--- a/src/codecs/coding.h
++++ b/src/codecs/coding.h
+@@ -42,6 +42,25 @@ inline quint64 decodeFixed64(const char* ptr)
+     return result;
+ }
+ 
++void putVarint64(QByteArray &dst, quint64 value);
++const char *getVarint64Ptr(const char *p, const char *limit, quint64 &value);
++
++/*
++ * Document ids are made of an inode (high half) and a device (low half), see idutils.h.
++ * In a sorted list the inodes grow slowly and the device hardly ever changes, so only the
++ * difference to the previous inode is stored, and the device when it is another one.
++ */
++void putDocId(QByteArray &dst, quint64 id, quint64 &previous);
++const char *getDocId(const char *p, const char *limit, quint64 &id, quint64 &previous);
++
++/*
++ * Compresses a value if that makes it smaller. The first byte of a compressed value is 1,
++ * so the first byte of what is passed in must never be 1.
++ */
++QByteArray squeeze(const QByteArray &plain);
++/// The opposite. An empty array means the value is damaged.
++QByteArray unsqueeze(const QByteArray &stored);
++
+ // Internal routine for use by fallback path of GetVarint32Ptr
+ const char *getVarint32PtrFallback(const char *p, const char *limit, quint32 &value);
+ inline const char *getVarint32Ptr(const char *p, const char *limit, quint32 &value)
+diff --git a/src/codecs/doctermscodec.cpp b/src/codecs/doctermscodec.cpp
+index ab6457a..132b4e2 100644
+--- a/src/codecs/doctermscodec.cpp
++++ b/src/codecs/doctermscodec.cpp
+@@ -5,61 +5,54 @@
+ */
+ 
+ #include "doctermscodec.h"
++#include "coding.h"
++
++#include <algorithm>
+ 
+ using namespace Baloo;
+ 
++/*
++ * For each term: how many bytes it has in common with the one before it, the rest of it, and a zero.
++ * The first term has nothing in common with anything, so the first byte is always 0, see squeeze.
++ */
+ QByteArray DocTermsCodec::encode(const QVector<QByteArray>& terms)
+ {
+     Q_ASSERT(!terms.isEmpty());
+ 
+     QByteArray full;
+-    full.append(terms.first());
+-    full.append('\0');
+-
+-    for (int i = 1; i < terms.size(); i++) {
+-        const QByteArray term = terms[i];
+-        const QByteArray prevTerm = terms[i-1];
+-
+-        if (term.startsWith(prevTerm)) {
+-            full.append(term.mid(prevTerm.size()));
+-            full.append(static_cast<char>(1));
+-        } else {
+-            full.append(term);
+-            full.append('\0');
++    QByteArray previous;
++    for (const QByteArray& term : terms) {
++        const auto longest = std::min({term.size(), previous.size(), qsizetype(255)});
++        qsizetype shared = 0;
++        while (shared < longest && term.at(shared) == previous.at(shared)) {
++            ++shared;
+         }
++        full.append(static_cast<char>(shared));
++        full.append(term.constData() + shared, term.size() - shared);
++        full.append('\0');
++        previous = term;
+     }
+ 
+-    return full;
++    return squeeze(full);
+ }
+ 
+-QVector<QByteArray> DocTermsCodec::decode(const QByteArray& full)
++QVector<QByteArray> DocTermsCodec::decode(const QByteArray& arr)
+ {
+-    Q_ASSERT(full.size());
++    Q_ASSERT(arr.size());
+ 
++    const QByteArray full = unsqueeze(arr);
+     QVector<QByteArray> list;
+-
+-    int prevWordBoundary = 0;
+-    for (int i = 0; i < full.size(); i++) {
+-        if (full[i] == 1) {
+-            if (list.isEmpty()) {
+-                // corrupted entry - no way to recover
+-                return list;
+-            }
+-
+-            QByteArray arr(full.constData() + prevWordBoundary, i - prevWordBoundary);
+-
+-            list << list.last() + arr;
+-            prevWordBoundary = i + 1;
+-            continue;
+-        }
+-
+-        if (full[i] == '\0') {
+-            QByteArray arr(full.constData() + prevWordBoundary, i - prevWordBoundary);
+-
+-            list << arr;
+-            prevWordBoundary = i + 1;
+-            continue;
++    QByteArray previous;
++    for (qsizetype pos = 0; pos < full.size();) {
++        const qsizetype shared = static_cast<unsigned char>(full.at(pos));
++        const qsizetype end = full.indexOf('\0', pos + 1);
++        if (end < 0 || shared > previous.size()) {
++            // corrupted entry - no way to recover
++            return {};
+         }
++        previous = previous.left(shared) + full.mid(pos + 1, end - pos - 1);
++        list << previous;
++        pos = end + 1;
+     }
+ 
+     return list;
+diff --git a/src/codecs/positioncodec.cpp b/src/codecs/positioncodec.cpp
+index 980a57a..33115e1 100644
+--- a/src/codecs/positioncodec.cpp
++++ b/src/codecs/positioncodec.cpp
+@@ -11,36 +11,54 @@
+ 
+ using namespace Baloo;
+ 
++/*
++ * Twice the number of documents (so the first byte is never 1, see squeeze), all ids, then all positions.
++ * Similar things next to each other compress better.
++ */
+ QByteArray PositionCodec::encode(const QVector<PositionInfo>& list)
+ {
+     QByteArray data;
+     QByteArray temporaryStorage;
+ 
++    putVarint64(data, static_cast<quint64>(list.size()) * 2);
++    quint64 previous = 0;
++    for (const PositionInfo& pos : list) {
++        putDocId(data, pos.docId, previous);
++    }
+     for (const PositionInfo& pos : list) {
+-        putFixed64(&data, pos.docId);
+         putDifferentialVarInt32(temporaryStorage, data, pos.positions);
+-   }
++    }
+ 
+-    return data;
++    return squeeze(data);
+ }
+ 
+ QVector<PositionInfo> PositionCodec::decode(const QByteArray& arr)
+ {
+-    const char *data = arr.data();
+-    const char *end = data + arr.size();
++    const QByteArray plain = unsqueeze(arr);
++    const char *data = plain.constData();
++    const char *end = data + plain.size();
+ 
+-    QVector<PositionInfo> vec;
+-    while (data < end) {
+-        PositionInfo info;
++    quint64 count = 0;
++    data = getVarint64Ptr(data, end, count);
++    count /= 2;
++    // Every document takes two bytes at least
++    if (!data || count > quint64(plain.size()) / 2) {
++        return {};
++    }
+ 
+-        info.docId = decodeFixed64(data);
+-        data += sizeof(quint64);
++    QVector<PositionInfo> vec(count);
++    quint64 previous = 0;
++    for (PositionInfo& info : vec) {
++        data = getDocId(data, end, info.docId, previous);
++        if (!data) {
++            return {};
++        }
++    }
++    for (PositionInfo& info : vec) {
+         data = getDifferentialVarInt32(data, end, info.positions);
+         if (!data) {
+-            return QVector<PositionInfo>();
++            return {};
+         }
+-
+-        vec << info;
+     }
+ 
+     return vec;
+diff --git a/src/codecs/postingcodec.cpp b/src/codecs/postingcodec.cpp
+index 5e76149..7b6905b 100644
+--- a/src/codecs/postingcodec.cpp
++++ b/src/codecs/postingcodec.cpp
+@@ -6,29 +6,60 @@
+ */
+ 
+ #include "postingcodec.h"
++#include "coding.h"
+ #include "enginedebug.h"
+ 
+ using namespace Baloo;
+ 
++/*
++ * Two forms, told apart by their length:
++ *  - a multiple of 8: the plain ids. More than half of all terms are in one file only, and this is the shortest for them.
++ *  - anything else: see putDocId. If the length happens to be a multiple of 8, a 0x80 is added. No varint ends like that.
++ */
+ QByteArray PostingCodec::encode(const QVector<quint64>& list)
+ {
+-    uint size = list.size() * sizeof(quint64);
+-    const char* ptr = reinterpret_cast<const char*>(list.constData());
+-
+-    return QByteArray(ptr, size);
++    const qsizetype plainSize = list.size() * qsizetype(sizeof(quint64));
++    if (list.size() > 1) {
++        QByteArray data;
++        data.reserve(list.size() * 3 + 16);
++        quint64 previous = 0;
++        for (const quint64 id : list) {
++            putDocId(data, id, previous);
++        }
++        if (data.size() % qsizetype(sizeof(quint64)) == 0) {
++            data.append(static_cast<char>(0x80));
++        }
++        if (data.size() < plainSize) {
++            return data;
++        }
++    }
++    return QByteArray(reinterpret_cast<const char*>(list.constData()), plainSize);
+ }
+ 
+ QVector<quint64> PostingCodec::decode(const QByteArray& arr)
+ {
+-    // A length that is not a multiple of the entry size means the value is
+-    // truncated or corrupted; none of it is decoded.
+-    if (arr.size() % qsizetype(sizeof(quint64)) != 0) {
+-        qCWarning(ENGINE) << "PostingCodec::decode: value length" << arr.size() << "is not a multiple of" << sizeof(quint64) << "- not decoding it";
+-        return {};
++    QVector<quint64> vec;
++    if (arr.size() % qsizetype(sizeof(quint64)) == 0) {
++        vec.resize(arr.size() / qsizetype(sizeof(quint64)));
++        memcpy(vec.data(), arr.constData(), arr.size());
++        return vec;
+     }
+ 
+-    QVector<quint64> vec;
+-    vec.resize(arr.size() / qsizetype(sizeof(quint64)));
+-    memcpy(vec.data(), arr.constData(), arr.size());
++    const char *data = arr.constData();
++    const char *end = data + arr.size();
++    if ((arr.size() - 1) % qsizetype(sizeof(quint64)) == 0 && static_cast<unsigned char>(end[-1]) == 0x80) {
++        --end;
++    }
++    vec.reserve(arr.size() / 2);
++    quint64 previous = 0;
++    while (data < end) {
++        quint64 id = 0;
++        data = getDocId(data, end, id, previous);
++        if (!data) {
++            qCWarning(ENGINE) << "PostingCodec::decode: damaged value of length" << arr.size() << "- not decoding it";
++            return {};
++        }
++        vec.append(id);
++    }
+     return vec;
+ }
+diff --git a/src/engine/database.cpp b/src/engine/database.cpp
+index ca8aecc..b9a0b8a 100644
+--- a/src/engine/database.cpp
++++ b/src/engine/database.cpp
+@@ -41,6 +41,15 @@
+ #include <QFileInfo>
+ #include <QDir>
+ #include <QMutexLocker>
++#include <QStorageInfo>
++
++#ifdef Q_OS_UNIX
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <fcntl.h>
++#include <unistd.h>
++#endif
+ 
+ using namespace Baloo;
+ 
+@@ -81,7 +90,7 @@ Database::OpenResult Database::open(OpenMode mode)
+         dir.mkpath(QStringLiteral("."));
+         dir.refresh();
+     }
+-    QFileInfo indexInfo(dir, QStringLiteral("index"));
++    QFileInfo indexInfo(dir, QStringLiteral("index-z"));
+ 
+     if ((mode != CreateDatabase) && !indexInfo.exists()) {
+         return OpenResult::InvalidPath;
+@@ -242,3 +251,76 @@ Database::OpenResult Database::open(OpenMode mode)
+     m_mode = (mode == ReadOnlyDatabase) ? ReadOnlyDatabase : ReadWriteDatabase;
+     return OpenResult::Success;
+ }
++
++bool Database::compact(const QString& path)
++{
++#ifdef Q_OS_UNIX
++    const QByteArray file = QFile::encodeName(path + QStringLiteral("/index-z"));
++    const QByteArray fresh = file + ".new";
++    ::unlink(fresh.constData()); // left behind if the computer was turned off in the middle
++
++    if (!QFile::exists(QFile::decodeName(file))) {
++        return false;
++    }
++
++    // Whoever has the database open holds a shared lock on the first byte of this file. With an
++    // exclusive one nobody has it open, and who wants to open it meanwhile waits.
++    const int lock = ::open(QByteArray(file + "-lock").constData(), O_RDWR | O_CREAT | O_CLOEXEC, 0664);
++    if (lock == -1) {
++        return false;
++    }
++    struct flock range = {};
++    range.l_type = F_WRLCK;
++    range.l_whence = SEEK_SET;
++    range.l_len = 1;
++    if (::fcntl(lock, F_SETLK, &range) == -1) {
++        ::close(lock);
++        return false;
++    }
++
++    bool replaced = false;
++    MDB_env* env = nullptr;
++    // MDB_NOLOCK: LMDB must not touch the lock file, closing it would give up the lock above
++    if (mdb_env_create(&env) == 0) {
++        MDB_txn* txn = nullptr;
++        if (mdb_env_open(env, file.constData(), MDB_NOSUBDIR | MDB_RDONLY | MDB_NOLOCK, 0664) == 0 && mdb_txn_begin(env, nullptr, MDB_RDONLY, &txn) == 0) {
++            // Database 0 lists the empty pages. Each value begins with how many it lists
++            size_t empty = 0;
++            MDB_cursor* cursor = nullptr;
++            if (mdb_cursor_open(txn, 0, &cursor) == 0) {
++                MDB_val key;
++                MDB_val val;
++                while (mdb_cursor_get(cursor, &key, &val, MDB_NEXT) == 0) {
++                    size_t count = 0;
++                    memcpy(&count, val.mv_data, sizeof(count));
++                    empty += count;
++                }
++                mdb_cursor_close(cursor);
++            }
++            MDB_stat stat;
++            MDB_envinfo info;
++            mdb_env_stat(env, &stat);
++            mdb_env_info(env, &info);
++            mdb_txn_abort(txn);
++
++            const size_t pages = info.me_last_pgno + 1;
++            const qint64 needed = qint64(pages - std::min(empty, pages)) * stat.ms_psize;
++            const qint64 spare = qint64(256) * 1024 * 1024;
++            if (qint64(empty) * stat.ms_psize >= spare && empty >= pages / 4 && QStorageInfo(path).bytesAvailable() > needed + spare) {
++                const int rc = mdb_env_copy2(env, fresh.constData(), MDB_CP_COMPACT);
++                replaced = rc == 0 && ::rename(fresh.constData(), file.constData()) == 0;
++                if (!replaced) {
++                    qCWarning(ENGINE) << "Database::compact" << mdb_strerror(rc);
++                    ::unlink(fresh.constData());
++                }
++            }
++        }
++        mdb_env_close(env);
++    }
++    ::close(lock);
++    return replaced;
++#else
++    Q_UNUSED(path);
++    return false;
++#endif
++}
+diff --git a/src/engine/database.h b/src/engine/database.h
+index 963e023..de4f22f 100644
+--- a/src/engine/database.h
++++ b/src/engine/database.h
+@@ -70,6 +70,14 @@ public:
+      */
+     OpenResult open(OpenMode mode);
+ 
++    /**
++     * The file never gets smaller by itself, however much of it is empty. This writes it anew
++     * if at least a quarter of it is empty. Only before anything opens the database: it does
++     * nothing if any program has it open.
++     * @return true if the file was replaced
++     */
++    static bool compact(const QString& path);
++
+ private:
+     /**
+      * serialize access, as open might be called from multiple threads
+diff --git a/src/file/main.cpp b/src/file/main.cpp
+index 536d7c7..7edf1da 100644
+--- a/src/file/main.cpp
++++ b/src/file/main.cpp
+@@ -56,10 +56,16 @@ int main(int argc, char** argv)
+         migrator.migrate();
+     }
+ 
+-    bool firstRun = !QFile::exists(path + QStringLiteral("/index"));
++    // The index of the normal version. This one cannot read it, and it would only take up space
++    QFile::remove(path + QStringLiteral("/index"));
++    QFile::remove(path + QStringLiteral("/index-lock"));
++
++    bool firstRun = !QFile::exists(path + QStringLiteral("/index-z"));
+ 
+     Baloo::Database *db = Baloo::globalDatabaseInstance();
+ 
++    Baloo::Database::compact(path);
++
+     /**
+      * try to open, if that fails, try to unlink the index db and retry
+      */
+@@ -70,8 +76,8 @@ int main(int argc, char** argv)
+         }
+         // delete old stuff, set to initial run!
+         qCWarning(BALOO) << "Failed to create database, removing corrupted database.";
+-        QFile::remove(path + QStringLiteral("/index"));
+-        QFile::remove(path + QStringLiteral("/index-lock"));
++        QFile::remove(path + QStringLiteral("/index-z"));
++        QFile::remove(path + QStringLiteral("/index-z-lock"));
+         firstRun = true;
+ 
+         // try to create now after cleanup, if still no works => fail
+diff --git a/src/file/migrator.cpp b/src/file/migrator.cpp
+index a19227b..46cbc14 100644
+--- a/src/file/migrator.cpp
++++ b/src/file/migrator.cpp
+@@ -41,9 +41,9 @@ void Migrator::migrate()
+         QDir dir(m_dbPath + QStringLiteral("/file"));
+         dir.removeRecursively();
+     }
+-    else if (QFile::exists(m_dbPath + QStringLiteral("/index"))) {
+-        QFile::remove(m_dbPath + QStringLiteral("/index"));
+-        QFile::remove(m_dbPath + QStringLiteral("/index-lock"));
++    else if (QFile::exists(m_dbPath + QStringLiteral("/index-z"))) {
++        QFile::remove(m_dbPath + QStringLiteral("/index-z"));
++        QFile::remove(m_dbPath + QStringLiteral("/index-z-lock"));
+     }
+ 
+     m_config->setDatabaseVersion(s_dbVersion);
+diff --git a/src/tools/balooctl/main.cpp b/src/tools/balooctl/main.cpp
+index 020aa6e..7cb8c0b 100644
+--- a/src/tools/balooctl/main.cpp
++++ b/src/tools/balooctl/main.cpp
+@@ -215,10 +215,10 @@ int main(int argc, char* argv[])
+             Transaction tr(db, Transaction::ReadOnly);
+             size = tr.dbSize();
+         }
+-        uint totalDataSize = size.expectedSize;
++        size_t totalDataSize = size.expectedSize;
+ 
+         KFormat format(QLocale::system());
+-        auto prFunc = [&](const QString& name, uint size) {
++        auto prFunc = [&](const QString& name, size_t size) {
+             out.setFieldWidth(20);
+             out << name;
+             out.setFieldWidth(0);
+diff --git a/src/tools/balooctl/purgecommand.cpp b/src/tools/balooctl/purgecommand.cpp
+index af30346..187e72a 100644
+--- a/src/tools/balooctl/purgecommand.cpp
++++ b/src/tools/balooctl/purgecommand.cpp
+@@ -63,7 +63,7 @@ void PurgeCommand::balooIsNotAvailable()
+         out << "File indexer was not running";
+     }
+ 
+-    const QString path = fileIndexDbPath() + QStringLiteral("/index");
++    const QString path = fileIndexDbPath() + QStringLiteral("/index-z");
+     QFile(path).remove();
+     out << "Deleted the index database\n";
+ 
+diff --git a/src/tools/balooctl/statuscommand.cpp b/src/tools/balooctl/statuscommand.cpp
+index 7377729..dd0737a 100644
+--- a/src/tools/balooctl/statuscommand.cpp
++++ b/src/tools/balooctl/statuscommand.cpp
+@@ -323,7 +323,7 @@ int StatusCommand::exec(const QCommandLineParser& parser)
+ 
+         const QString path = fileIndexDbPath();
+ 
+-        const QFileInfo indexInfo(path + QLatin1String("/index"));
++        const QFileInfo indexInfo(path + QLatin1String("/index-z"));
+         const auto size = indexInfo.size();
+         KFormat format(QLocale::system());
+         if (size) {

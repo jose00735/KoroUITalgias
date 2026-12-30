@@ -2,12 +2,12 @@
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
         "Category": "Multimedia",
-        "Description": "Volume of this computer, and volume, lights and effects of a Samsung Sound Tower",
-        "Icon": "koroui-speaker",
+        "Description": "Volume, output and programs of this computer, and volume, lights and effects of a Samsung Sound Tower",
+        "Icon": "audio-volume-high",
         "Id": "org.koroui.speakercontrol",
         "License": "GPL-3.0-or-later",
-        "Name": "Speaker Control",
-        "Version": "1.0"
+        "Name": "Sound",
+        "Version": "2.0"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
 }

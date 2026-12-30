@@ -1,0 +1,9 @@
+[Unit]
+Description=Bluetooth speaker and startup sound of the login screen
+ConditionUser=plasmalogin
+Wants=pipewire.service
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/share/cupertino-surf-login/startup.py greeter
+Slice=background.slice

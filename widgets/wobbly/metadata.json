@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Cédric Borgese" }, { "Name": "KoroUITalgias" }],
+        "Category": "Appearance",
+        "Description": "Wobbly windows whose blurred glass bends with them",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Wobbly Windows with Glass"
+    }
+}

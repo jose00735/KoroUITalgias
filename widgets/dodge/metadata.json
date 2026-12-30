@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Focus",
+        "Description": "Windows step aside for the one that comes to the front, and go behind it",
+        "EnabledByDefault": false,
+        "Id": "koroui_dodge",
+        "License": "GPL",
+        "Name": "Dodge"
+    },
+    "X-KDE-Ordering": 5,
+    "X-Plasma-API": "javascript"
+}

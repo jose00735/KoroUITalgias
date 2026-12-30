@@ -14,7 +14,7 @@ Theme=KoroSeven
 name=KoroSeven
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.kwin.aurorae
+library=org.kde.kwin.aurorae.v2
 theme=__aurorae__svg__KoroSeven
 ButtonsOnLeft=M
 ButtonsOnRight=IAX

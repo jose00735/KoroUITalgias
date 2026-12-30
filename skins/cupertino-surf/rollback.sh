@@ -17,8 +17,7 @@ if [ -f "$STATE/complete" ]; then
   save_pins
   stop_shell
   # Free Spotlight's Command-Space
-  spot=$(sed -nE '/^\[Containments\]\[[0-9]+\]\[Applets\]\[([0-9]+)\]$/{s//\1/;h}; /^plugin=org\.cupertinosurf\.spotlight$/{x;p}' "$CFG/plasma-org.kde.plasma.desktop-appletsrc" 2>/dev/null || true)
-  for n in $spot; do timeout 5 "$QD" org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel.unregister plasmashell "activate widget $n" >/dev/null 2>&1 || true; done
+  free_search org.cupertinosurf.spotlight
   prefer=$(cat "$STATE/gtk-prefer" 2>/dev/null | tr -d "'" || true); [ -z "$prefer" ] || gsettings set org.gnome.desktop.interface color-scheme "$prefer" 2>/dev/null || true
   restore_keys; restore_files; restore_desktops
   systemctl --user daemon-reload 2>/dev/null || true; busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
@@ -38,6 +37,7 @@ if [ -f "$STATE/complete" ]; then
 else echo "No desktop backup found, so there is nothing to undo there."; fi
 if [ -n "${CUPERTINO_USER_ONLY:-}" ]; then exit 0; fi # KoroUITalgias asks about the system parts itself
 if [ -e /var/lib/cupertino-surf ]; then echo "Restoring the login screen"; ask_once; sudo "$here/tools/login.sh" remove; fi
+if "$here/tools/glass.sh" ours; then ask_once; sudo "$here/tools/glass.sh" remove; refresh_frame; fi
 patched=(); for p in "${PATCHED[@]}"; do case "$(pacman -Q $p 2>/dev/null)" in *.77) patched+=($p);; esac; done
 if [ $all = 1 ] && [ ${#patched[@]} -gt 0 ]; then "$here/tools/apps.sh" --restore "${patched[@]}"; exit; fi
 for p in "${PATCHED[@]}"; do

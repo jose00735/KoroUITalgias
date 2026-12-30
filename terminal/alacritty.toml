@@ -1,0 +1,48 @@
+# Made by KoroUITalgias (koroui matrix add). "koroui matrix remove" brings back the file you had.
+# Your own settings go in mine.toml, next to this file: key bindings and everything not set below work from there.
+[general]
+import = ["mine.toml"]
+
+[terminal]
+shell = { program = "@DIR@/koroui-matrix", args = [] }
+
+[env]
+COLORTERM = "truecolor"
+
+[window]
+opacity = 0.70
+blur = true
+padding = { x = 12, y = 10 }
+dynamic_padding = true
+dimensions = { columns = 200, lines = 56 }
+
+[scrolling]
+history = 0   # tmux keeps it
+
+[font]
+size = 9.0
+normal = { family = "JetBrainsMono Nerd Font" }
+
+[cursor]
+style = { shape = "Block", blinking = "On" }
+unfocused_hollow = true
+
+[colors]
+transparent_background_colors = false
+primary = { background = "#000a03", foreground = "#00eb41", bright_foreground = "#96ffaa" }
+cursor = { text = "#000a03", cursor = "#96ffaa" }
+selection = { text = "#000a03", background = "#00eb41" }
+normal = { black = "#001206", red = "#ff5c48", green = "#00eb41", yellow = "#bef03c", blue = "#28be96", magenta = "#78d778", cyan = "#3cebaa", white = "#b9ffc8" }
+bright = { black = "#3c784b", red = "#ff826e", green = "#6eff8c", yellow = "#dcff78", blue = "#5ae1b9", magenta = "#a5f5a5", cyan = "#8cffd2", white = "#e6ffec" }
+
+# Tabs and panes. tmux.conf knows these codes, whatever its prefix key is
+[keyboard]
+bindings = [
+  { key = "T", mods = "Control|Shift", chars = "\u001b[9001~" },
+  { key = "E", mods = "Control|Shift", chars = "\u001b[9002~" },
+  { key = "O", mods = "Control|Shift", chars = "\u001b[9003~" },
+  { key = "Tab", mods = "Control", chars = "\u001b[9004~" },
+  { key = "Tab", mods = "Control|Shift", chars = "\u001b[9005~" },
+  { key = "H", mods = "Control|Shift", chars = "\u001b[9006~" },
+  { key = "M", mods = "Control|Shift", chars = "\u001b[9007~" },
+]

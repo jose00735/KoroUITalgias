@@ -1,5 +1,6 @@
 // System Preferences: one window for the grid of icons and all of KDE's settings pages, like in Mac OS X.
 //   koroui-preferences [--qml FOLDER] [PAGE]     PAGE is a settings page such as kcm_mouse
+#include "../../../../widgets/compiz/preview/item.h"
 #include <KCModule>
 #include <KCModuleLoader>
 #include <KDBusService>
@@ -32,6 +33,9 @@ static KPluginMetaData findPage(const QString &id)
     }
     return {};
 }
+
+// The pages that are not KDE's
+static QString ownPage(const QString &id) { return id == QLatin1String("blur") ? QStringLiteral("BlurPage.qml") : id == QLatin1String("effects") ? QStringLiteral("Effects.qml") : QString(); }
 
 class Preferences : public QWidget
 {
@@ -87,13 +91,14 @@ public:
         std::sort(m_others.begin(), m_others.end(), [](const QVariant &a, const QVariant &b) { return a.toMap()[QStringLiteral("name")].toString().localeAwareCompare(b.toMap()[QStringLiteral("name")].toString()) < 0; });
         Q_EMIT namesChanged();
     }
-    Q_INVOKABLE bool exists(const QString &id) const { return id.isEmpty() || id == QLatin1String("blur") || findPage(id).isValid(); }
-    Q_INVOKABLE QString words(const QString &id) const { const KPluginMetaData p = findPage(id); return p.isValid() ? (p.name() + QLatin1Char(' ') + p.value(QStringLiteral("X-KDE-Keywords"))).toLower() : id; }
+    Q_INVOKABLE bool exists(const QString &id) const { return id.isEmpty() || !ownPage(id).isEmpty() || findPage(id).isValid(); }
+    Q_INVOKABLE QString words(const QString &id) const { const KPluginMetaData p = findPage(id); return p.isValid() ? (p.name() + QLatin1Char(' ') + p.value(QStringLiteral("X-KDE-Keywords"))).toLower() : id == QLatin1String("effects") ? QStringLiteral("effects animations cube wobbly burn fire water snow rain expo compiz minimize switcher reflections motion blur") : id; }
+    Q_INVOKABLE void effects() { open(QStringLiteral("kcm_kwin_effects")); }
     Q_INVOKABLE void back() { if (canBack() && leave()) { --m_at; show(); } }
     Q_INVOKABLE void forward() { if (canForward() && leave()) { ++m_at; show(); } }
     Q_INVOKABLE void home() { go(Stop{}); }
     Q_INVOKABLE void enter() { Q_EMIT entered(); }
-    // A page of settings, "blur", nothing for all of them, or a program if it starts with "!"
+    // A page of settings, "blur", "effects", nothing for all of them, or a program if it starts with "!"
     Q_INVOKABLE void open(const QString &what)
     {
         if (what.startsWith(QLatin1Char('!'))) QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), what.mid(1)});
@@ -168,8 +173,8 @@ private:
         const bool open = !page().isEmpty();
         if (open) {
             m_frame = new QWidget; auto *box = new QVBoxLayout(m_frame); box->setContentsMargins(0, 0, 0, 0);
-            if (page() == QLatin1String("blur")) {
-                box->addWidget(view(QStringLiteral("BlurPage.qml"))); m_buttons->hide();
+            if (!ownPage(page()).isEmpty()) {
+                box->addWidget(view(ownPage(page()))); m_buttons->hide();
             } else {
                 m_module = KCModuleLoader::loadModule(findPage(page()), m_frame);
                 QWidget *w = m_module->widget();
@@ -195,6 +200,7 @@ private:
         if (open) {
             setMinimumSize(620, page() == QLatin1String("blur") ? 220 : 420); setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
             if (page() == QLatin1String("blur")) resize(Wide, 230);
+            else if (page() == QLatin1String("effects")) { setMinimumSize(680, 480); if (m_first || !m_large) resize(m_size.expandedTo({860, 660})); }
             else if (m_first || !m_large) resize(m_size);
         } else {
             if (m_large) m_size = size();
@@ -223,7 +229,9 @@ private:
 int main(int argc, char **argv)
 {
     if (qEnvironmentVariableIsEmpty("KDE_KIRIGAMI_FORMS_STYLE")) qputenv("KDE_KIRIGAMI_FORMS_STYLE", "flat");
+    EffectPreview::prepare();
     QApplication app(argc, argv);
+    EffectPreview::add();
     app.setOrganizationDomain(QStringLiteral("koroui.org"));
     app.setApplicationName(QStringLiteral("preferences"));
     app.setApplicationDisplayName({});

@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Compiz Fusion"
+            },
+            {
+                "Name": "KoroUITalgias"
+            }
+        ],
+        "Category": "KoroUITalgias",
+        "Description": "The desktop cube of Compiz Fusion: turn it with the mouse, windows float off its sides",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Desktop Cube (Compiz)"
+    }
+}

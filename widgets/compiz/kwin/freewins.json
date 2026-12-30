@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Compiz Fusion"
+            },
+            {
+                "Name": "KoroUITalgias"
+            }
+        ],
+        "Category": "KoroUITalgias",
+        "Description": "Turn and scale any window with the mouse",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Freely Transformable Windows (Compiz)"
+    }
+}

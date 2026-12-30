@@ -34,7 +34,7 @@ KWinComponents.SceneEffect {
     }
     readonly property Timer first: Timer { interval: 4000; running: true; onTriggered: effect.ask.call() }
     // Never leave the screen covered if a turn is cut short, for example by unplugging a screen
-    readonly property Timer safety: Timer { interval: effect.duration * 2 + 500; onTriggered: effect.visible = false }
+    readonly property Timer safety: Timer { interval: effect.duration * 5 + 1500; onTriggered: effect.visible = false }
 
     function stop() { safety.stop(); visible = false; }
 

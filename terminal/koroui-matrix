@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# What Alacritty and Yakuake start instead of a plain shell. Two tmux servers of their own, one inside the other:
+#   koroui-hud    the frame: your terminal on the left, the panels on the right. Nothing else ever happens in it
+#   koroui-main   your terminal: tabs and splits are made in here, so they cannot touch the panels
+#
+#   koroui-matrix                  goes on with a frame that no window shows, or starts a new one
+#   koroui-matrix main             the left part: your tmux
+#   koroui-matrix shell            the first shell in it: Arch art, then your shell
+#   koroui-matrix fit SESSION      panels at 30 %, whatever size the window has now
+#   koroui-matrix toggle SESSION   hides or shows the panels
+#   koroui-matrix rain SESSION     rain over the whole window, until a key is pressed
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+hud() { tmux -L koroui-hud "$@"; }
+own() { tmux -L koroui-main "$@"; }
+run=${XDG_RUNTIME_DIR:-/tmp}
+fit() {
+  local s=$1 w h a b c left
+  exec 8> "$run/koroui-fit.${s#$}.lock"; flock -w 5 8 || return 0
+  read -r w h < <(hud display -p -t "$s" '#{window_width} #{window_height}'); [ -n "$h" ] || return 0
+  left=$(hud show -qv -t "$s" @left)
+  read -r -d '' a b c < <(hud list-panes -t "$s" -F '#{?#{@hud},#{pane_id},}' | sed '/^$/d')
+  if [ "$w" -lt 110 ] || [ "$h" -lt 24 ] || [ "$(hud show -qv -t "$s" @hidden)" = 1 ]; then
+    for a in $a $b $c; do hud kill-pane -t "$a"; done
+  else
+    if [ -z "$c" ]; then
+      for a in $a $b; do hud kill-pane -t "$a"; done
+      a=$(hud split-window -d -h -l $((w * 30 / 100)) -t "$left" -P -F '#{pane_id}' "$here/koroui-matrix" htop); hud set -p -t "$a" @hud "PROCESSES"
+      b=$(hud split-window -d -v -l 60% -t "$a" -P -F '#{pane_id}' python3 "$here/hud.py"); hud set -p -t "$b" @hud "UPLINK"
+      c=$(hud split-window -d -v -l 40% -t "$b" -P -F '#{pane_id}' python3 "$here/rain.py"); hud set -p -t "$c" @hud "THE MATRIX"
+    fi
+    hud resize-pane -t "$a" -x $((w * 30 / 100)); hud resize-pane -t "$a" -y $((h * 40 / 100)); hud resize-pane -t "$c" -y $((h * 24 / 100))
+  fi
+  hud set -t "$s" @ready 1
+}
+case ${1:-} in
+  fit) fit "$2"; exit;;
+  toggle) if [ "$(hud show -qv -t "$2" @hidden)" = 1 ]; then hud set -u -t "$2" @hidden; else hud set -t "$2" @hidden 1; fi; fit "$2"; exit;;
+  rain) c=$(hud list-clients -t "$2" -F '#{client_name}' | head -1); [ -z "$c" ] || hud display-popup -c "$c" -B -E -w 100% -h 100% "python3 '$here/rain.py' --until-key"; exit;;
+  panels) exit;; # a window from before 1.6.2 asks for this
+  htop) export HTOPRC=$run/koroui-htoprc.$$; cp "$here/htoprc" "$HTOPRC"; trap 'rm -f "$HTOPRC"' EXIT; while :; do htop; sleep 1; done;;
+  shell)
+    read -r _ cols < <(stty size); [ "${cols:-0}" -ge 84 ] && art=() || art=(--logo none)
+    fastfetch "${art[@]}" -c "$here/fastfetch.jsonc" 2>/dev/null
+    printf '\n\e[1;92m  Wake up, %s...\e[0m\e[32m  The Matrix has you.\e[0m\n\n' "${USER:-Neo}"
+    if [ "$(basename "${SHELL:-bash}")" = bash ]; then exec bash --rcfile "$here/bashrc" -i; else exec "$SHELL" -l; fi;;
+  main)
+    frame=$(hud display -p -t "$TMUX_PANE" '#{session_id}')
+    # The panels take their room first, so the picture is made for the size that is left
+    for ((i = 0; i < 30; i++)); do [ "$(hud show -qv -t "$frame" @ready)" != 1 ] || break; sleep .1; done
+    unset TMUX TMUX_PANE
+    exec 9> "$run/koroui-main.lock"; flock -w 3 9
+    s=$(own list-sessions -F '#{?session_attached,,#{session_id}}' 2>/dev/null | sed '/^$/d' | tail -1)
+    if [ -z "$s" ]; then
+      read -r rows cols < <(stty size)
+      s=$(tmux -L koroui-main -f "$here/tmux.conf" new-session -d -x "${cols:-110}" -y "${rows:-44}" -n matrix -c "$PWD" -P -F '#{session_id}' "$here/koroui-matrix" shell 9>&-)
+      if [ "$(own show -gqv default-command)" = "" ] && [ "$(basename "${SHELL:-bash}")" = bash ]; then own set -g default-command "exec bash --rcfile '$here/bashrc' -i"; fi
+    fi
+    own set -t "$s" @frame "$frame"
+    (sleep .5) & own attach -t "$s" 9>&-
+    hud kill-session -t "$frame"; exit;;
+esac
+# Without tmux, or already inside it: a plain shell
+if [ -n "${TMUX:-}" ] || ! command -v tmux >/dev/null; then exec "${SHELL:-/bin/bash}" -l; fi
+# Windows opened at the same moment must not take the same frame. Only the short sleeps below keep the lock, not tmux
+exec 9> "$run/koroui-matrix.lock"; flock -w 3 9
+s=$(hud list-sessions -F '#{?session_attached,,#{session_id}}' 2>/dev/null | sed '/^$/d' | tail -1)
+if [ -z "$s" ]; then
+  read -r rows cols < <(stty size 2>/dev/null); [ "${cols:-0}" -gt 0 ] || { rows=52; cols=190; }
+  new=$(tmux -L koroui-hud -f "$here/hud.conf" new-session -d -x "$cols" -y "$rows" -c "$PWD" -P -F '#{session_id} #{pane_id}' "$here/koroui-matrix" main 9>&-) || exec "${SHELL:-/bin/bash}" -l
+  read -r s left <<< "$new"; hud set -t "$s" @left "$left"
+  (fit "$s") 9>&-
+fi
+(sleep .5) &
+exec tmux -L koroui-hud attach -t "$s" 9>&-

@@ -22,7 +22,7 @@ Item {
         let steps = wrap(indexOf(desktop) - goal, n);
         if (steps > n / 2) steps -= n;
         goal += steps;
-        motion.restart();
+        motion.running = true;
     }
     Component.onCompleted: {
         const mine = effect.fromScreen === null || effect.fromScreen === targetScreen;
@@ -35,14 +35,32 @@ Item {
         target: KWinComponents.Workspace
         function onCurrentDesktopChanged(previous, current, screen) { if (!screen || screen === root.targetScreen) root.go(current); }
     }
-    ParallelAnimation {
+    // The cube hangs on a spring: it swings past the desktop, back, and comes to rest. Another switch only moves the goal,
+    // so it goes on from where it is and as fast as it is
+    FrameAnimation {
         id: motion
-        NumberAnimation { target: root; property: "turn"; to: root.goal; duration: effect.duration; easing.type: Easing.InOutQuad }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "away"; to: 1; duration: effect.duration / 2; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "away"; to: 0; duration: effect.duration / 2; easing.type: Easing.InQuad }
+        running: false
+        property real speed: 0
+        property real pull: 0           // how fast the camera goes away or comes back
+        readonly property real spring: 5.4 / Math.max(0.05, effect.duration / 1000)   // follows the animation speed
+        readonly property real damping: 0.42
+        onTriggered: {
+            let left = Math.min(0.05, frameTime);
+            while (left > 0) {
+                const t = Math.min(0.004, left);
+                left -= t;
+                speed += (spring * spring * (root.goal - root.turn) - 2 * damping * spring * speed) * t;
+                root.turn += speed * t;
+                const far = Math.min(1, Math.abs(root.goal - root.turn) * 2.2 + Math.abs(speed) / spring * 0.9);
+                pull += (spring * spring * 2.2 * (far - root.away) - 3 * spring * pull) * t;
+                root.away = Math.max(0, root.away + pull * t);
+            }
+            if (Math.abs(root.goal - root.turn) < 0.0006 && Math.abs(speed) < 0.01 && root.away < 0.002) {
+                root.turn = root.goal; root.away = speed = pull = 0;
+                running = false;
+                Qt.callLater(effect.stop);
+            }
         }
-        onFinished: Qt.callLater(effect.stop)
     }
 
     KWinComponents.DesktopBackground {

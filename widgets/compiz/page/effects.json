@@ -1,0 +1,1422 @@
+{
+ "groups": [
+  {
+   "name": "Desktops",
+   "effects": [
+    {
+     "id": "cube",
+     "name": "Desktop Cube",
+     "about": "Every desktop is a side of a cube that turns when you switch.",
+     "plugin": "koroui_cube",
+     "instead": "cupertinosurf_cube",
+     "one": [
+      "desktop"
+     ],
+     "default": true,
+     "use": "{Grab} and drag with the left button turns it freely.",
+     "options": [
+      {
+       "key": "Shape",
+       "name": "Shape",
+       "type": "choice",
+       "default": 0,
+       "choices": [
+        {
+         "value": 0,
+         "name": "Cube"
+        },
+        {
+         "value": 1,
+         "name": "Cylinder"
+        },
+        {
+         "value": 2,
+         "name": "Sphere"
+        }
+       ]
+      },
+      {
+       "key": "Sky",
+       "name": "Behind it",
+       "type": "choice",
+       "default": 1,
+       "choices": [
+        {
+         "value": 0,
+         "name": "Black"
+        },
+        {
+         "value": 1,
+         "name": "Clouds"
+        },
+        {
+         "value": 2,
+         "name": "Stars"
+        },
+        {
+         "value": 3,
+         "name": "Your wallpaper"
+        }
+       ]
+      },
+      {
+       "key": "Zoom",
+       "name": "Step back",
+       "type": "number",
+       "min": 0,
+       "max": 100,
+       "default": 40,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Opacity",
+       "name": "Sides while turning",
+       "type": "number",
+       "min": 10,
+       "max": 100,
+       "default": 70,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "AlwaysTransparent",
+       "name": "See-through at every turn",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "key": "Speed",
+       "name": "Speed",
+       "type": "number",
+       "min": 0.5,
+       "max": 6,
+       "default": 2,
+       "unit": "",
+       "step": 0.5
+      },
+      {
+       "key": "Sensitivity",
+       "name": "Mouse sensitivity",
+       "type": "number",
+       "min": 25,
+       "max": 300,
+       "default": 100,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Invert",
+       "name": "Turn the other way",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "key": "Windows3D",
+       "name": "Windows float off the sides",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "Always3D",
+       "name": "Float at every turn",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "key": "Space",
+       "name": "Space between windows",
+       "type": "number",
+       "min": 1,
+       "max": 30,
+       "default": 8,
+       "unit": "",
+       "step": 1
+      },
+      {
+       "key": "Caps",
+       "name": "Top and bottom",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "Reflection",
+       "name": "Reflection",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "Grab",
+       "name": "Turn with the mouse",
+       "type": "choice",
+       "default": "Ctrl+Alt",
+       "buttons": [
+        "left"
+       ],
+       "choices": [
+        {
+         "value": "Ctrl+Alt",
+         "name": "Ctrl+Alt"
+        },
+        {
+         "value": "Ctrl+Shift",
+         "name": "Ctrl+Shift"
+        },
+        {
+         "value": "Alt+Shift",
+         "name": "Alt+Shift"
+        },
+        {
+         "value": "Meta+Shift",
+         "name": "Meta+Shift"
+        },
+        {
+         "value": "Ctrl+Meta",
+         "name": "Ctrl+Meta"
+        },
+        {
+         "value": "Meta+Alt",
+         "name": "Meta+Alt"
+        },
+        {
+         "value": "Ctrl+Alt+Shift",
+         "name": "Ctrl+Alt+Shift"
+        },
+        {
+         "value": "Ctrl+Meta+Shift",
+         "name": "Ctrl+Meta+Shift"
+        },
+        {
+         "value": "none",
+         "name": "Off"
+        }
+       ]
+      }
+     ],
+     "keys": [
+      {
+       "id": "KorouiCube",
+       "name": "Turn freely",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "id": "slide",
+     "name": "Slide",
+     "about": "The desktops slide past, side by side.",
+     "plugin": "slide",
+     "one": [
+      "desktop"
+     ],
+     "standard": true,
+     "test": "desktop"
+    },
+    {
+     "id": "fadedesktop",
+     "name": "Fade Desktop",
+     "about": "One desktop fades into the next.",
+     "plugin": "fadedesktop",
+     "one": [
+      "desktop"
+     ],
+     "test": "desktop"
+    },
+    {
+     "id": "expo",
+     "name": "Expo",
+     "about": "All desktops on one wall. Carry windows from one to the other.",
+     "plugin": "koroui_expo",
+     "use": "Click a desktop to go there; drag a window to another one.",
+     "options": [
+      {
+       "key": "Curve",
+       "name": "Curve of the wall",
+       "type": "number",
+       "min": 0,
+       "max": 100,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Gap",
+       "name": "Space between desktops",
+       "type": "number",
+       "min": 0,
+       "max": 50,
+       "default": 10,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Dim",
+       "name": "Light of the others",
+       "type": "number",
+       "min": 20,
+       "max": 100,
+       "default": 75,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Reflection",
+       "name": "Reflection",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "Edge",
+       "name": "Corner that opens it",
+       "type": "choice",
+       "default": 9,
+       "choices": [
+        {
+         "value": 9,
+         "name": "None"
+        },
+        {
+         "value": 7,
+         "name": "Top left"
+        },
+        {
+         "value": 1,
+         "name": "Top right"
+        },
+        {
+         "value": 3,
+         "name": "Bottom right"
+        },
+        {
+         "value": 5,
+         "name": "Bottom left"
+        }
+       ]
+      }
+     ],
+     "keys": [
+      {
+       "id": "KorouiExpo",
+       "name": "Show all desktops",
+       "default": "Meta+Alt+E"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Windows",
+   "effects": [
+    {
+     "id": "animations",
+     "name": "Open and Close",
+     "about": "How windows appear, leave and are minimized.",
+     "plugin": "koroui_animations",
+     "one": [
+      "open",
+      "close"
+     ],
+     "oneif": {
+      "Minimize": "minimize"
+     },
+     "options": [
+      {
+       "key": "Open",
+       "name": "Open",
+       "type": "choice",
+       "default": "glide",
+       "choices": [
+        {
+         "value": "airplane",
+         "name": "Airplane"
+        },
+        {
+         "value": "beam",
+         "name": "Beam Up"
+        },
+        {
+         "value": "burn",
+         "name": "Burn"
+        },
+        {
+         "value": "curvedfold",
+         "name": "Curved Fold"
+        },
+        {
+         "value": "domino",
+         "name": "Domino"
+        },
+        {
+         "value": "dream",
+         "name": "Dream"
+        },
+        {
+         "value": "explode",
+         "name": "Explode"
+        },
+        {
+         "value": "fold",
+         "name": "Fold"
+        },
+        {
+         "value": "glide",
+         "name": "Glide"
+        },
+        {
+         "value": "horizontalfolds",
+         "name": "Horizontal Folds"
+        },
+        {
+         "value": "leafspread",
+         "name": "Leaf Spread"
+        },
+        {
+         "value": "magiclamp",
+         "name": "Magic Lamp"
+        },
+        {
+         "value": "razr",
+         "name": "Razr"
+        },
+        {
+         "value": "sidekick",
+         "name": "Sidekick"
+        },
+        {
+         "value": "skewer",
+         "name": "Skewer"
+        },
+        {
+         "value": "vacuum",
+         "name": "Vacuum"
+        },
+        {
+         "value": "wave",
+         "name": "Wave"
+        },
+        {
+         "value": "zoom",
+         "name": "Zoom"
+        },
+        {
+         "value": "random",
+         "name": "Random"
+        },
+        {
+         "value": "none",
+         "name": "None"
+        }
+       ]
+      },
+      {
+       "key": "Close",
+       "name": "Close",
+       "type": "choice",
+       "default": "burn",
+       "choices": [
+        {
+         "value": "airplane",
+         "name": "Airplane"
+        },
+        {
+         "value": "beam",
+         "name": "Beam Up"
+        },
+        {
+         "value": "burn",
+         "name": "Burn"
+        },
+        {
+         "value": "curvedfold",
+         "name": "Curved Fold"
+        },
+        {
+         "value": "domino",
+         "name": "Domino"
+        },
+        {
+         "value": "dream",
+         "name": "Dream"
+        },
+        {
+         "value": "explode",
+         "name": "Explode"
+        },
+        {
+         "value": "fold",
+         "name": "Fold"
+        },
+        {
+         "value": "glide",
+         "name": "Glide"
+        },
+        {
+         "value": "horizontalfolds",
+         "name": "Horizontal Folds"
+        },
+        {
+         "value": "leafspread",
+         "name": "Leaf Spread"
+        },
+        {
+         "value": "magiclamp",
+         "name": "Magic Lamp"
+        },
+        {
+         "value": "razr",
+         "name": "Razr"
+        },
+        {
+         "value": "sidekick",
+         "name": "Sidekick"
+        },
+        {
+         "value": "skewer",
+         "name": "Skewer"
+        },
+        {
+         "value": "vacuum",
+         "name": "Vacuum"
+        },
+        {
+         "value": "wave",
+         "name": "Wave"
+        },
+        {
+         "value": "zoom",
+         "name": "Zoom"
+        },
+        {
+         "value": "random",
+         "name": "Random"
+        },
+        {
+         "value": "none",
+         "name": "None"
+        }
+       ]
+      },
+      {
+       "key": "Minimize",
+       "name": "Minimize",
+       "type": "choice",
+       "default": "magiclamp",
+       "choices": [
+        {
+         "value": "airplane",
+         "name": "Airplane"
+        },
+        {
+         "value": "beam",
+         "name": "Beam Up"
+        },
+        {
+         "value": "burn",
+         "name": "Burn"
+        },
+        {
+         "value": "curvedfold",
+         "name": "Curved Fold"
+        },
+        {
+         "value": "domino",
+         "name": "Domino"
+        },
+        {
+         "value": "dream",
+         "name": "Dream"
+        },
+        {
+         "value": "explode",
+         "name": "Explode"
+        },
+        {
+         "value": "fold",
+         "name": "Fold"
+        },
+        {
+         "value": "glide",
+         "name": "Glide"
+        },
+        {
+         "value": "horizontalfolds",
+         "name": "Horizontal Folds"
+        },
+        {
+         "value": "leafspread",
+         "name": "Leaf Spread"
+        },
+        {
+         "value": "magiclamp",
+         "name": "Magic Lamp"
+        },
+        {
+         "value": "razr",
+         "name": "Razr"
+        },
+        {
+         "value": "sidekick",
+         "name": "Sidekick"
+        },
+        {
+         "value": "skewer",
+         "name": "Skewer"
+        },
+        {
+         "value": "vacuum",
+         "name": "Vacuum"
+        },
+        {
+         "value": "wave",
+         "name": "Wave"
+        },
+        {
+         "value": "zoom",
+         "name": "Zoom"
+        },
+        {
+         "value": "random",
+         "name": "Random"
+        },
+        {
+         "value": "none",
+         "name": "None"
+        }
+       ]
+      },
+      {
+       "key": "Duration",
+       "name": "Duration",
+       "type": "number",
+       "min": 25,
+       "max": 300,
+       "default": 100,
+       "unit": "%",
+       "step": 5
+      }
+     ]
+    },
+    {
+     "id": "wobbly",
+     "name": "Wobbly Windows",
+     "about": "Windows of jelly, and their glass bends with them.",
+     "plugin": "koroui_wobbly",
+     "instead": "wobblywindows",
+     "both": true,
+     "config": "wobblywindows",
+     "use": "Drag a window to feel it.",
+     "options": [
+      {
+       "key": "Stiffness",
+       "name": "Stiffness",
+       "type": "number",
+       "min": 1,
+       "max": 30,
+       "default": 5,
+       "unit": "",
+       "step": 1
+      },
+      {
+       "key": "Drag",
+       "name": "Wobbles on",
+       "type": "number",
+       "min": 60,
+       "max": 97,
+       "default": 88,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "ResizeWobble",
+       "name": "Also when resizing",
+       "type": "bool",
+       "default": false
+      }
+     ]
+    },
+    {
+     "id": "dodge",
+     "name": "Dodge",
+     "about": "Windows step aside for the one that comes to the front.",
+     "plugin": "koroui_dodge",
+     "use": "Click a window that is partly covered."
+    },
+    {
+     "id": "magiclamp",
+     "name": "Magic Lamp",
+     "about": "Minimized windows are drawn into the taskbar or Dock.",
+     "plugin": "magiclamp",
+     "one": [
+      "minimize"
+     ],
+     "test": "minimize",
+     "options": [
+      {
+       "key": "AnimationDuration",
+       "name": "Duration",
+       "type": "number",
+       "min": 100,
+       "max": 1500,
+       "default": 350,
+       "unit": " ms",
+       "step": 50
+      }
+     ]
+    },
+    {
+     "id": "squash",
+     "name": "Squash",
+     "about": "Minimized windows shrink into their place.",
+     "plugin": "squash",
+     "one": [
+      "minimize"
+     ],
+     "standard": true,
+     "test": "minimize"
+    },
+    {
+     "id": "scale",
+     "name": "Scale",
+     "about": "Windows grow a little as they open.",
+     "plugin": "scale",
+     "one": [
+      "open"
+     ],
+     "standard": true,
+     "test": "open"
+    },
+    {
+     "id": "glide",
+     "name": "Glide",
+     "about": "Windows tilt into place as they open.",
+     "plugin": "glide",
+     "one": [
+      "open"
+     ],
+     "test": "open"
+    },
+    {
+     "id": "fade",
+     "name": "Fade",
+     "about": "Windows fade in and out.",
+     "plugin": "fade",
+     "one": [
+      "open"
+     ],
+     "test": "open"
+    },
+    {
+     "id": "fallapart",
+     "name": "Fall Apart",
+     "about": "Closed windows break into pieces.",
+     "plugin": "fallapart",
+     "test": "open",
+     "one": [
+      "close"
+     ]
+    },
+    {
+     "id": "sheet",
+     "name": "Sheet",
+     "about": "Dialogs unroll from the window they belong to.",
+     "plugin": "sheet",
+     "test": "dialog"
+    }
+   ]
+  },
+  {
+   "name": "Switching",
+   "effects": [
+    {
+     "id": "switcher",
+     "name": "3D Switcher",
+     "about": "Alt+Tab with your windows in 3D.",
+     "plugin": "koroui_switcher",
+     "use": "Hold Alt and press Tab.",
+     "test": "windows",
+     "options": [
+      {
+       "key": "Style",
+       "name": "Style",
+       "type": "choice",
+       "default": 0,
+       "choices": [
+        {
+         "value": 0,
+         "name": "Cover"
+        },
+        {
+         "value": 1,
+         "name": "Flip"
+        },
+        {
+         "value": 2,
+         "name": "Ring"
+        }
+       ]
+      },
+      {
+       "key": "Size",
+       "name": "Size",
+       "type": "number",
+       "min": 20,
+       "max": 80,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Dim",
+       "name": "Darken the desktop",
+       "type": "number",
+       "min": 0,
+       "max": 100,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Reflection",
+       "name": "Reflection",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "Title",
+       "name": "Show the title",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "id": "group",
+     "name": "Window Groups",
+     "about": "Windows that belong together, with pictures as tabs.",
+     "plugin": "koroui_group",
+     "use": "Mark two or more windows, then group them.",
+     "test": "windows",
+     "options": [
+      {
+       "key": "Thumbnail",
+       "name": "Size of the tabs",
+       "type": "number",
+       "min": 32,
+       "max": 200,
+       "default": 72,
+       "unit": "",
+       "step": 1
+      },
+      {
+       "key": "AlwaysTabs",
+       "name": "Always show the tabs",
+       "type": "bool",
+       "default": false
+      }
+     ],
+     "keys": [
+      {
+       "id": "KorouiGroupSelect",
+       "name": "Mark a window",
+       "default": "Meta+Alt+S"
+      },
+      {
+       "id": "KorouiGroupMake",
+       "name": "Group the marked",
+       "default": "Meta+Alt+G"
+      },
+      {
+       "id": "KorouiGroupSplit",
+       "name": "Dissolve the group",
+       "default": "Meta+Alt+U"
+      },
+      {
+       "id": "KorouiGroupLeave",
+       "name": "Take one out",
+       "default": "Meta+Alt+R"
+      },
+      {
+       "id": "KorouiGroupNext",
+       "name": "Next tab",
+       "default": "Meta+Alt+PgDown"
+      },
+      {
+       "id": "KorouiGroupPrevious",
+       "name": "Previous tab",
+       "default": "Meta+Alt+PgUp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Look",
+   "effects": [
+    {
+     "id": "reflection",
+     "name": "Reflections",
+     "about": "Light on the title bars that stands still while windows move.",
+     "plugin": "koroui_reflection",
+     "test": "move",
+     "options": [
+      {
+       "key": "Strength",
+       "name": "Strength",
+       "type": "number",
+       "min": 0,
+       "max": 100,
+       "default": 35,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "WholeWindow",
+       "name": "On the whole window",
+       "type": "bool",
+       "default": false
+      }
+     ]
+    },
+    {
+     "id": "motionblur",
+     "name": "Motion Blur",
+     "about": "What moves leaves a trail.",
+     "plugin": "koroui_motionblur",
+     "test": "move",
+     "options": [
+      {
+       "key": "Strength",
+       "name": "Strength",
+       "type": "number",
+       "min": 0,
+       "max": 100,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "WholeScreen",
+       "name": "Everything, not only windows you move",
+       "type": "bool",
+       "default": true
+      }
+     ]
+    },
+    {
+     "id": "freewins",
+     "name": "Rotate and Scale",
+     "about": "Turn and scale windows freely.",
+     "plugin": "koroui_freewins",
+     "use": "{Grab}: left button turns, right button scales, middle button puts it right.",
+     "test": "move",
+     "options": [
+      {
+       "key": "Sensitivity",
+       "name": "Mouse sensitivity",
+       "type": "number",
+       "min": 25,
+       "max": 300,
+       "default": 100,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "Snap",
+       "name": "Stop every 15 degrees",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "key": "Grab",
+       "name": "Hold these keys",
+       "type": "choice",
+       "default": "Ctrl+Shift",
+       "buttons": [
+        "left",
+        "right",
+        "middle"
+       ],
+       "choices": [
+        {
+         "value": "Ctrl+Alt",
+         "name": "Ctrl+Alt"
+        },
+        {
+         "value": "Ctrl+Shift",
+         "name": "Ctrl+Shift"
+        },
+        {
+         "value": "Alt+Shift",
+         "name": "Alt+Shift"
+        },
+        {
+         "value": "Meta+Shift",
+         "name": "Meta+Shift"
+        },
+        {
+         "value": "Ctrl+Meta",
+         "name": "Ctrl+Meta"
+        },
+        {
+         "value": "Meta+Alt",
+         "name": "Meta+Alt"
+        },
+        {
+         "value": "Ctrl+Alt+Shift",
+         "name": "Ctrl+Alt+Shift"
+        },
+        {
+         "value": "Ctrl+Meta+Shift",
+         "name": "Ctrl+Meta+Shift"
+        },
+        {
+         "value": "none",
+         "name": "Off"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "diminactive",
+     "name": "Dim Inactive",
+     "about": "Darkens the windows you are not using.",
+     "plugin": "diminactive",
+     "test": "windows",
+     "options": [
+      {
+       "key": "Strength",
+       "name": "Strength",
+       "type": "number",
+       "min": 5,
+       "max": 80,
+       "default": 25,
+       "unit": "%",
+       "step": 1
+      }
+     ]
+    },
+    {
+     "id": "translucency",
+     "name": "Translucency",
+     "about": "Windows are see-through while you move them.",
+     "plugin": "translucency",
+     "use": "Drag a window to see it."
+    }
+   ]
+  },
+  {
+   "name": "Weather and Fun",
+   "effects": [
+    {
+     "id": "saver",
+     "name": "Screen Saver",
+     "about": "Rain, snow, water, fire or a turning cube over your desktop when nobody has touched the computer for a while. Any key or a move of the mouse ends it.",
+     "plugin": "koroui_elements",
+     "flag": "SaverOn",
+     "flags": [
+      "Water",
+      "RainOn",
+      "SnowOn",
+      "Fire",
+      "SaverOn"
+     ],
+     "default": true,
+     "use": "The turning cube needs the desktop cube and at least two desktops.",
+     "options": [
+      {
+       "key": "SaverKind",
+       "name": "What you see",
+       "type": "choice",
+       "default": 0,
+       "choices": [
+        {
+         "value": 0,
+         "name": "Rain"
+        },
+        {
+         "value": 1,
+         "name": "Snow"
+        },
+        {
+         "value": 2,
+         "name": "Water"
+        },
+        {
+         "value": 3,
+         "name": "Fire"
+        },
+        {
+         "value": 4,
+         "name": "Turning cube"
+        },
+        {
+         "value": 5,
+         "name": "A different one every time"
+        }
+       ]
+      },
+      {
+       "key": "SaverAfter",
+       "name": "Starts after",
+       "type": "number",
+       "min": 1,
+       "max": 30,
+       "default": 1,
+       "unit": " min",
+       "step": 1
+      },
+      {
+       "key": "SaverBusy",
+       "name": "Not while a video plays or a game runs",
+       "type": "bool",
+       "default": true
+      },
+      {
+       "key": "SaverDim",
+       "name": "Darken the screen",
+       "type": "number",
+       "min": 0,
+       "max": 90,
+       "default": 0,
+       "unit": "%",
+       "step": 5
+      },
+      {
+       "key": "Lock",
+       "name": "Lock after",
+       "type": "number",
+       "min": 0,
+       "max": 60,
+       "default": 5,
+       "unit": " min",
+       "step": 1,
+       "file": "kscreenlockerrc",
+       "zero": "never"
+      }
+     ],
+     "keys": [
+      {
+       "id": "KorouiSaver",
+       "name": "Start now",
+       "default": ""
+      }
+     ]
+    },
+    {
+     "id": "water",
+     "name": "Water",
+     "about": "Ripples follow the pointer.",
+     "flag": "Water",
+     "use": "Hold {WaterKeys} and move the mouse.",
+     "options": [
+      {
+       "key": "Strength",
+       "name": "Strength",
+       "type": "number",
+       "min": 10,
+       "max": 100,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "WaterKeys",
+       "name": "Hold and move",
+       "type": "choice",
+       "default": "Ctrl+Meta",
+       "buttons": [
+        "move"
+       ],
+       "choices": [
+        {
+         "value": "Ctrl+Alt",
+         "name": "Ctrl+Alt"
+        },
+        {
+         "value": "Ctrl+Shift",
+         "name": "Ctrl+Shift"
+        },
+        {
+         "value": "Alt+Shift",
+         "name": "Alt+Shift"
+        },
+        {
+         "value": "Meta+Shift",
+         "name": "Meta+Shift"
+        },
+        {
+         "value": "Ctrl+Meta",
+         "name": "Ctrl+Meta"
+        },
+        {
+         "value": "Meta+Alt",
+         "name": "Meta+Alt"
+        },
+        {
+         "value": "Ctrl+Alt+Shift",
+         "name": "Ctrl+Alt+Shift"
+        },
+        {
+         "value": "Ctrl+Meta+Shift",
+         "name": "Ctrl+Meta+Shift"
+        },
+        {
+         "value": "none",
+         "name": "Off"
+        }
+       ]
+      }
+     ],
+     "plugin": "koroui_elements",
+     "flags": [
+      "Water",
+      "RainOn",
+      "SnowOn",
+      "Fire",
+      "SaverOn"
+     ]
+    },
+    {
+     "id": "rain",
+     "name": "Rain",
+     "about": "It rains on your desktop.",
+     "flag": "RainOn",
+     "options": [
+      {
+       "key": "Rain",
+       "name": "Amount",
+       "type": "number",
+       "min": 10,
+       "max": 100,
+       "default": 50,
+       "unit": "%",
+       "step": 1
+      }
+     ],
+     "plugin": "koroui_elements",
+     "flags": [
+      "Water",
+      "RainOn",
+      "SnowOn",
+      "Fire",
+      "SaverOn"
+     ],
+     "keys": [
+      {
+       "id": "KorouiRain",
+       "name": "Start or stop",
+       "default": ""
+      }
+     ],
+     "one": [
+      "weather"
+     ]
+    },
+    {
+     "id": "snow",
+     "name": "Snow",
+     "about": "It snows on your desktop.",
+     "flag": "SnowOn",
+     "options": [
+      {
+       "key": "Flakes",
+       "name": "Flakes",
+       "type": "number",
+       "min": 100,
+       "max": 5000,
+       "default": 1500,
+       "unit": "",
+       "step": 100
+      },
+      {
+       "key": "FlakeSize",
+       "name": "Size",
+       "type": "number",
+       "min": 4,
+       "max": 30,
+       "default": 10,
+       "unit": "",
+       "step": 1
+      },
+      {
+       "key": "SnowSpeed",
+       "name": "Speed",
+       "type": "number",
+       "min": 25,
+       "max": 300,
+       "default": 100,
+       "unit": "%",
+       "step": 5
+      },
+      {
+       "key": "SnowInFront",
+       "name": "In front of the windows",
+       "type": "bool",
+       "default": false
+      }
+     ],
+     "plugin": "koroui_elements",
+     "flags": [
+      "Water",
+      "RainOn",
+      "SnowOn",
+      "Fire",
+      "SaverOn"
+     ],
+     "keys": [
+      {
+       "id": "KorouiSnow",
+       "name": "Start or stop",
+       "default": ""
+      }
+     ],
+     "one": [
+      "weather"
+     ]
+    },
+    {
+     "id": "fire",
+     "name": "Fire",
+     "about": "Paint with fire.",
+     "flag": "Fire",
+     "use": "{FireKeys} and the left button paints.",
+     "options": [
+      {
+       "key": "FireSize",
+       "name": "Size",
+       "type": "number",
+       "min": 5,
+       "max": 40,
+       "default": 15,
+       "unit": "",
+       "step": 1
+      },
+      {
+       "key": "Mystical",
+       "name": "Mystical colours",
+       "type": "bool",
+       "default": false
+      },
+      {
+       "key": "FireDim",
+       "name": "Darken the desktop",
+       "type": "number",
+       "min": 0,
+       "max": 80,
+       "default": 0,
+       "unit": "%",
+       "step": 1
+      },
+      {
+       "key": "FireTime",
+       "name": "Goes out after",
+       "type": "number",
+       "min": 2,
+       "max": 60,
+       "default": 10,
+       "unit": " s",
+       "step": 1
+      },
+      {
+       "key": "FireKeys",
+       "name": "Hold these keys",
+       "type": "choice",
+       "default": "Meta+Shift",
+       "buttons": [
+        "left"
+       ],
+       "choices": [
+        {
+         "value": "Ctrl+Alt",
+         "name": "Ctrl+Alt"
+        },
+        {
+         "value": "Ctrl+Shift",
+         "name": "Ctrl+Shift"
+        },
+        {
+         "value": "Alt+Shift",
+         "name": "Alt+Shift"
+        },
+        {
+         "value": "Meta+Shift",
+         "name": "Meta+Shift"
+        },
+        {
+         "value": "Ctrl+Meta",
+         "name": "Ctrl+Meta"
+        },
+        {
+         "value": "Meta+Alt",
+         "name": "Meta+Alt"
+        },
+        {
+         "value": "Ctrl+Alt+Shift",
+         "name": "Ctrl+Alt+Shift"
+        },
+        {
+         "value": "Ctrl+Meta+Shift",
+         "name": "Ctrl+Meta+Shift"
+        },
+        {
+         "value": "none",
+         "name": "Off"
+        }
+       ]
+      }
+     ],
+     "plugin": "koroui_elements",
+     "flags": [
+      "Water",
+      "RainOn",
+      "SnowOn",
+      "Fire",
+      "SaverOn"
+     ],
+     "keys": [
+      {
+       "id": "KorouiFireOut",
+       "name": "Put it out",
+       "default": "Meta+Shift+C"
+      }
+     ]
+    },
+    {
+     "id": "mouseclick",
+     "name": "Mouse Clicks",
+     "about": "Rings where you click.",
+     "plugin": "mouseclick",
+     "keys": [
+      {
+       "id": "ToggleMouseClick",
+       "name": "Start or stop",
+       "default": "Meta+*"
+      }
+     ]
+    },
+    {
+     "id": "trackmouse",
+     "name": "Track Mouse",
+     "about": "Finds the pointer for you.",
+     "plugin": "trackmouse",
+     "use": "Hold Ctrl+Meta.",
+     "holds": [
+      "Ctrl+Meta",
+      [
+       "move"
+      ]
+     ]
+    },
+    {
+     "id": "shakecursor",
+     "name": "Shake to Find",
+     "about": "The pointer grows when you shake it.",
+     "plugin": "shakecursor",
+     "standard": true,
+     "use": "Shake the mouse."
+    }
+   ]
+  }
+ ]
+}

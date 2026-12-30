@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Compiz Fusion"
+            },
+            {
+                "Name": "KoroUITalgias"
+            }
+        ],
+        "Category": "KoroUITalgias",
+        "Description": "All desktops side by side on a wall",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Expo (Compiz)"
+    }
+}

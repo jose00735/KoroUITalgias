@@ -13,7 +13,9 @@ if [ -f "$STATE/complete" ]; then
   # Plasma writes its layout when it exits, so stop it before restoring the files
   save_pins
   stop_shell
-  restore_keys; restore_files
+  free_search org.koroui.seven.search
+  restore_keys; restore_files; restore_desktops; no_recycle_bin
+  systemctl --user daemon-reload 2>/dev/null || true   # the volume pop-up of the next skin, not of this one
   busctl --user call org.freedesktop.DBus / org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
   for f in "${CONFIGS[@]}"; do
     if [ -e "$STATE/config/$f" ] || [ -L "$STATE/config/$f" ]; then rm -rf "${CFG:?}/$f"; mkdir -p "$CFG/$(dirname "$f")"; cp -a "$STATE/config/$f" "$CFG/$f"

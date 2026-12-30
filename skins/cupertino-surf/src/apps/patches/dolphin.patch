@@ -1,6 +1,6 @@
 --- a/src/cupertinoglass.h
 +++ b/src/cupertinoglass.h
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,204 @@
 +// KoroUITalgias: makes one part of a window (the child named "cupertinoSide"; in the Windows 7 skin the first toolbar) see-through, with KWin's blur behind it.
 +// The rest of the window keeps its normal background.
 +#ifndef CUPERTINO_GLASS_H
@@ -11,12 +11,17 @@
 +
 +#include <QCoreApplication>
 +#include <QEvent>
++#include <QFile>
 +#include <QGuiApplication>
 +#include <QIcon>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
 +#include <QLinearGradient>
 +#include <QPainter>
 +#include <QPaintEvent>
 +#include <QPointer>
++#include <QStandardPaths>
 +#include <QTimer>
 +#include <QWidget>
 +
@@ -86,18 +91,16 @@
 +                if (m_seven) {
 +                    // The same glass as the window frame around it
 +                    const bool blurs = KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
-+                    // (see aurorae() in build.py): its shades run on from the title, and so does the light on its left
++                    // (see aurorae() in build.py): its streaks run on from the title, and so does the light on its left
 +                    const bool active = m_window->isActiveWindow();
 +                    const auto shade = [](const char *name, qreal alpha) {
 +                        QColor c(QLatin1String{name});
 +                        c.setAlphaF(alpha);
 +                        return c;
 +                    };
-+                    const qreal alpha = !blurs ? 1.0 : (active ? 0.62 : 0.50) + (m_window->isMaximized() ? 0.12 : 0);
-+                    QLinearGradient glass(0, 0, 0, 220);
-+                    glass.setColorAt(0, shade(m_window->isMaximized() ? "#a0cffd" : "#abd5fd", alpha));
-+                    glass.setColorAt(12.0 / 220, shade("#a0cffd", alpha));
-+                    glass.setColorAt(1, shade("#aed6fd", alpha));
++                    const bool full = m_window->isMaximized();
++                    QColor glass = m_glass.color;
++                    glass.setAlphaF(!blurs ? 1.0 : (active ? m_glass.active : m_glass.inactive) + (full ? m_glass.maximized : 0));
 +                    const qreal white = active ? 0.62 : 0.50;
 +                    QLinearGradient light(-8, 0, 34, 0);
 +                    light.setColorAt(0, shade("#ffffff", white * 0.62));
@@ -106,8 +109,17 @@
 +                    painter.setClipRegion(static_cast<QPaintEvent *>(event)->region().intersected(side()));
 +                    painter.setCompositionMode(QPainter::CompositionMode_Source);
 +                    painter.fillRect(side(), glass);
-+                    if (!m_window->isMaximized()) {
-+                        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
++                    painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
++                    if (!m_glass.streaks.isEmpty()) {
++                        // They lean, so the gradient runs at a right angle to them; it starts at the corner of the frame
++                        const QPointF start(full ? 0 : -m_glass.side, full ? -m_glass.titleMaximized : -m_glass.title);
++                        const qreal far = m_glass.width / (1 + m_glass.lean * m_glass.lean);
++                        QLinearGradient streaks(start, start + QPointF(far, -far * m_glass.lean));
++                        streaks.setSpread(QGradient::RepeatSpread);
++                        streaks.setStops(m_glass.streaks);
++                        painter.fillRect(side(), streaks);
++                    }
++                    if (!full) {
 +                        painter.fillRect(side(), light);
 +                    }
 +                }
@@ -127,6 +139,42 @@
 +    }
 +
 +private:
++    // The glass of the window frame, which its theme describes for programs like this one
++    struct Glass {
++        QColor color{0x85, 0xc1, 0xfc};
++        qreal active = 0.47, inactive = 0.36, maximized = 0.12, side = 8, title = 30, titleMaximized = 26, width = 0, lean = 0;
++        QGradientStops streaks;
++        Glass()
++        {
++            QFile file(QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("aurorae/themes/KoroSeven/glass.json")));
++            if (!file.open(QIODevice::ReadOnly)) {
++                return;
++            }
++            const QJsonObject all = QJsonDocument::fromJson(file.readAll()).object(), light = all[QLatin1String("streaks")].toObject();
++            color = QColor(all[QLatin1String("color")].toString(color.name()));
++            const auto read = [&all](const char *name, qreal &value) {
++                value = all[QLatin1String(name)].toDouble(value);
++            };
++            read("active", active);
++            read("inactive", inactive);
++            read("maximized", maximized);
++            read("side", side);
++            read("title", title);
++            read("titleMaximized", titleMaximized);
++            width = light[QLatin1String("width")].toDouble();
++            lean = light[QLatin1String("lean")].toDouble();
++            const QJsonArray rows = light[QLatin1String("rows")].toArray();
++            for (const auto &row : rows) {
++                const int grey = row[1].toInt();
++                QColor c(grey, grey, grey);
++                c.setAlphaF(row[2].toDouble());
++                if (width > 0) {
++                    streaks.append({qBound(0.0, row[0].toDouble() / width, 1.0), c});
++                }
++            }
++        }
++    };
++
 +    QRect side() const
 +    {
 +        return m_side && m_side->isVisible() && m_side->window() == m_window ? QRect(m_side->mapTo(m_window, QPoint(0, 0)), m_side->size()) : QRect();
@@ -153,9 +201,62 @@
 +    QTimer m_check;
 +    bool m_blurs = false;
 +    const bool m_seven = seven();
++    const Glass m_glass;
 +};
 +
 +#endif
+--- a/src/dolphincontextmenu.cpp
++++ b/src/dolphincontextmenu.cpp
+@@ -14,6 +14,7 @@
+ #include "dolphinremoveaction.h"
+ #include "dolphinviewcontainer.h"
+ #include "global.h"
++#include "korocolors.h"
+ #include "search/dolphinquery.h"
+ #include "settings/dolphinsettingsdialog.h"
+ #include "trash/dolphintrash.h"
+@@ -290,6 +291,7 @@
+         // single files
+         if (m_fileInfo.isDir()) {
+             addDirectoryItemContextMenu();
++            addColorFilter();
+         } else if (m_context & TimelineContext || m_context & SearchContext || m_context & RecentlyUsedContext || m_context & FileSnapshotsContext) {
+             addOpenWithActions();
+ 
+@@ -351,6 +353,15 @@
+     addAction(propertiesAction);
+ }
+ 
++void DolphinContextMenu::addColorFilter()
++{
++    DolphinViewContainer *container = m_mainWindow->activeViewContainer();
++    auto *colors = new QMenu(i18nc("@title:menu", "Filter by Color"), this);
++    colors->setIcon(QIcon::fromTheme(QStringLiteral("view-filter")));
++    KoroColors::fill(colors, container->view()->nameFilter(), [container](const QString &filter) { container->setFilter(filter); });
++    addMenu(colors);
++}
++
+ void DolphinContextMenu::addViewportContextMenu()
+ {
+     const KFileItemListProperties baseUrlProperties(KFileItemList() << baseFileItem());
+@@ -384,6 +395,7 @@
+     if (ContextMenuSettings::showViewMode()) {
+         addAction(m_mainWindow->actionCollection()->action(QStringLiteral("view_mode")));
+     }
++    addColorFilter();
+     if (ContextMenuSettings::showSortBy() || ContextMenuSettings::showViewMode()) {
+         addSeparator();
+     }
+--- a/src/dolphincontextmenu.h
++++ b/src/dolphincontextmenu.h
+@@ -70,6 +70,7 @@
+     void addTrashItemContextMenu();
+     void addItemContextMenu();
+     void addViewportContextMenu();
++    void addColorFilter();
+ 
+     void insertDefaultItemActions(const KFileItemListProperties &);
+ 
 --- a/src/dolphinmainwindow.cpp
 +++ b/src/dolphinmainwindow.cpp
 @@ -8,6 +8,9 @@
@@ -581,6 +682,23 @@
  bool DolphinViewContainer::isSearchBarVisible() const
  {
      return m_searchBar && m_searchBar->isVisible() && m_searchBar->isEnabled();
+@@ -1023,6 +1037,16 @@
+     Q_EMIT showFilterBarChanged(false);
+ }
+ 
++void DolphinViewContainer::setFilter(const QString &filter)
++{
++    if (filter.isEmpty()) {
++        closeFilterBar();
++        return;
++    }
++    setFilterBarVisible(true);
++    m_filterBar->setFilter(filter);
++}
++
+ void DolphinViewContainer::clearFilterBar()
+ {
+     m_filterBar->clearIfUnlocked();
 --- a/src/dolphinviewcontainer.h
 +++ b/src/dolphinviewcontainer.h
 @@ -154,6 +154,9 @@
@@ -593,6 +711,144 @@
      /**
       * Points the view at the view properties the @p url is displayed with. A search has its own,
       * under "search" rather than under the folder, and is left by navigating and by a redirection
+@@ -243,6 +246,9 @@
+     void enableUrlNavigatorSelectionRequests();
+     void clearFilterBar();
+ 
++    /** KoroUITalgias: shows the filter bar with \a filter, or closes it if that is empty. */
++    void setFilter(const QString &filter);
++
+ public Q_SLOTS:
+     /**
+      * Sets the view mode and stores it, replacing the view when the mode needs another class.
+--- a/src/filterbar/filterbar.cpp
++++ b/src/filterbar/filterbar.cpp
+@@ -17,6 +17,8 @@
+ #include <QAction>
+ #include <QApplication>
+ #include <QComboBox>
++#include "korocolors.h"
++
+ #include <QHBoxLayout>
+ #include <QKeyEvent>
+ #include <QLineEdit>
+@@ -71,6 +73,28 @@
+     });
+     connect(m_filterModeComboBox, &QComboBox::currentIndexChanged, this, &FilterBar::updateInvalidPatternView);
+ 
++    // Create the button for the folders of one color
++    m_colorButton = new QToolButton(contentsContainer);
++    m_colorButton->setAutoRaise(true);
++    m_colorButton->setPopupMode(QToolButton::InstantPopup);
++    m_colorButton->setToolTip(i18nc("@info:tooltip", "Show only folders of one color"));
++    m_colorButton->setAccessibleName(m_colorButton->toolTip());
++    auto *colors = new QMenu(m_colorButton);
++    m_colorButton->setMenu(colors);
++    connect(colors, &QMenu::aboutToShow, this, [this, colors] {
++        colors->clear();
++        KoroColors::fill(colors, m_filterInput->text(), [this](const QString &filter) { setFilter(filter); });
++    });
++    const auto showColor = [this] {
++        QColor color(0xc8c8c8);
++        for (const auto &entry : KoroColors::all()) {
++            if (m_filterInput->text() == QLatin1String("color:") + QLatin1String(entry.name)) color = entry.dot;
++        }
++        m_colorButton->setIcon(KoroColors::dot(color));
++    };
++    connect(m_filterInput, &QLineEdit::textChanged, this, showColor);
++    showColor();
++
+     // Create close button
+     QToolButton *closeButton = new QToolButton(contentsContainer);
+     closeButton->setAutoRaise(true);
+@@ -83,6 +107,7 @@
+     hLayout->setContentsMargins(0, 0, 0, 0);
+     hLayout->addWidget(m_lockButton);
+     hLayout->addWidget(m_filterInput);
++    hLayout->addWidget(m_colorButton);
+     hLayout->addWidget(m_caseSensitiveButton);
+     hLayout->addWidget(m_filterModeComboBox);
+     hLayout->addWidget(closeButton);
+@@ -132,6 +157,11 @@
+     m_filterInput->clear();
+ }
+ 
++void FilterBar::setFilter(const QString &filter)
++{
++    m_filterInput->setText(filter);
++}
++
+ void FilterBar::clearIfUnlocked()
+ {
+     if (!m_lockButton || !(m_lockButton->isChecked())) {
+--- a/src/filterbar/filterbar.h
++++ b/src/filterbar/filterbar.h
+@@ -44,6 +44,8 @@
+ public Q_SLOTS:
+     /** Clears the input field. */
+     void clear();
++    /** Replaces what is in the input field. */
++    void setFilter(const QString &filter);
+     /** Clears the input field if the "lock button" is disabled. */
+     void clearIfUnlocked();
+     /** The input field is cleared also if the "lock button" is released. */
+@@ -88,6 +90,7 @@
+     QToolButton *m_lockButton;
+     QToolButton *m_caseSensitiveButton;
+     QComboBox *m_filterModeComboBox;
++    QToolButton *m_colorButton;
+     QAction *m_invalidPatternAction;
+ 
+     /** Enable or disable the alterative view for when a pattern is invalid */
+--- a/src/kitemviews/private/kfileitemmodelfilter.cpp
++++ b/src/kitemviews/private/kfileitemmodelfilter.cpp
+@@ -10,6 +10,8 @@
+ 
+ #include <algorithm>
+ 
++#include <KConfig>
++#include <KConfigGroup>
+ #include <KFileItem>
+ 
+ KFileItemModelFilter::KFileItemModelFilter()
+@@ -31,6 +33,8 @@
+ {
+     m_pattern = filter;
+     m_lowerCasePattern = filter.toLower();
++    static const QString color = QStringLiteral("color:");
++    m_folderColor = m_lowerCasePattern.startsWith(color) ? m_lowerCasePattern.mid(color.size()).trimmed() : QString();
+ 
+     updateFilter();
+ }
+@@ -132,6 +136,17 @@
+ 
+ bool KFileItemModelFilter::matchesPattern(const KFileItem &item) const
+ {
++    if (!m_folderColor.isEmpty()) {
++        // The color is the folder's icon, which "Set Folder Icon" writes into its .directory file
++        // Read from there: until the item is looked at closely it only knows the icon all folders have
++        if (!item.isDir()) {
++            return false;
++        }
++        const QString path = item.localPath();
++        const QString icon = path.isEmpty() ? item.iconName()
++                                            : KConfig(path + QLatin1String("/.directory"), KConfig::SimpleConfig).group(QStringLiteral("Desktop Entry")).readEntry("Icon", QString());
++        return icon == QLatin1String("folder-") + m_folderColor;
++    }
+     if (m_filterMode == Glob || m_filterMode == Regex) {
+         return m_regExp->isValid() && m_regExp->match(item.text()).hasMatch();
+     } else if (m_caseSensitive) {
+--- a/src/kitemviews/private/kfileitemmodelfilter.h
++++ b/src/kitemviews/private/kfileitemmodelfilter.h
+@@ -101,6 +101,8 @@
+      */
+     void updateFilter();
+ 
++    QString m_folderColor; // KoroUITalgias: "color:red" shows the folders with that color, see korocolors.h
++
+     FilterMode m_filterMode; // The current filtering mode.
+     bool m_caseSensitive; // If true the matching will be case sensitive.
+ 
 --- a/src/korobar.h
 +++ b/src/korobar.h
 @@ -0,0 +1,279 @@
@@ -873,6 +1129,73 @@
 +    QString m_name, m_kind;
 +    QList<std::pair<QString, QString>> m_facts;
 +};
++
++#endif
+--- a/src/korocolors.h
++++ b/src/korocolors.h
+@@ -0,0 +1,64 @@
++// KoroUITalgias: the colors a folder can have, and a menu that shows only the folders with one of them
++#ifndef KOROCOLORS_H
++#define KOROCOLORS_H
++
++#include <KLocalizedString>
++
++#include <QIcon>
++#include <QList>
++#include <QMenu>
++#include <QPainter>
++
++#include <functional>
++#include <utility>
++
++namespace KoroColors
++{
++struct Entry {
++    const char *name; // of the icon, after "folder-"
++    QString label;
++    QColor dot;
++};
++
++inline QList<Entry> all()
++{
++    return {{"red", i18nc("@action:inmenu folder color", "Red"), QColor(0xf2554c)},       {"orange", i18nc("@action:inmenu folder color", "Orange"), QColor(0xf7a13b)},
++            {"yellow", i18nc("@action:inmenu folder color", "Yellow"), QColor(0xf3d33f)}, {"green", i18nc("@action:inmenu folder color", "Green"), QColor(0x62c554)},
++            {"cyan", i18nc("@action:inmenu folder color", "Cyan"), QColor(0x3fc6cf)},     {"blue", i18nc("@action:inmenu folder color", "Blue"), QColor(0x3f93ee)},
++            {"violet", i18nc("@action:inmenu folder color", "Violet"), QColor(0x9a63e0)}, {"brown", i18nc("@action:inmenu folder color", "Brown"), QColor(0x9a6a45)},
++            {"grey", i18nc("@action:inmenu folder color", "Gray"), QColor(0x9a9a9a)}};
++}
++
++inline QIcon dot(const QColor &color)
++{
++    QIcon icon;
++    for (const int size : {16, 22, 32, 48}) {
++        QPixmap picture(size, size);
++        picture.fill(Qt::transparent);
++        QPainter p(&picture);
++        p.setRenderHint(QPainter::Antialiasing);
++        p.setPen(QPen(color.darker(135), size / 16.0));
++        p.setBrush(color);
++        p.drawEllipse(QRectF(0, 0, size, size).adjusted(size * 0.16, size * 0.16, -size * 0.16, -size * 0.16));
++        p.end();
++        icon.addPixmap(picture);
++    }
++    return icon;
++}
++
++// pattern: the filter in use. choose gets the new one, empty for all folders
++inline void fill(QMenu *menu, const QString &pattern, const std::function<void(const QString &)> &choose)
++{
++    for (const Entry &entry : all()) {
++        const QString filter = QLatin1String("color:") + QLatin1String(entry.name);
++        QAction *action = menu->addAction(dot(entry.dot), entry.label, menu, [choose, filter, pattern] { choose(pattern == filter ? QString() : filter); });
++        action->setCheckable(true);
++        action->setChecked(pattern == filter);
++    }
++    menu->addSeparator();
++    QAction *every = menu->addAction(i18nc("@action:inmenu no filter by color", "All Colors"), menu, [choose] { choose(QString()); });
++    every->setEnabled(pattern.startsWith(QLatin1String("color:")));
++}
++}
 +
 +#endif
 --- a/src/panels/places/placespanel.cpp

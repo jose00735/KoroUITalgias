@@ -73,7 +73,7 @@ def ring(o):
 SOUNDS = {
     glass: "message bell-window-system dialog-information completion-success complete-download message-attention outcome-success",
     ping: "message-contact-in message-highlight battery-full", pop: "audio-volume-change button-pressed", tink: "bell completion-partial",
-    basso: "dialog-error dialog-error-serious dialog-error-critical outcome-failure completion-fail", funk: "dialog-warning battery-caution", pluck: "dialog-question message-new-email",
+    basso: "dialog-error dialog-error-serious dialog-error-critical outcome-failure completion-fail", funk: "dialog-warning dialog-warning-auth battery-caution", pluck: "dialog-question message-new-email",
     submarine: "message-contact-out battery-low", hero: "complete-media-burn theme-demo", tri: "message-new-instant message-sent-instant",
     up: "device-added power-plug service-login", down: "device-removed power-unplug service-logout", chime: "desktop-login", farewell: "desktop-logout",
     shutter: "screen-capture camera-shutter", crumple: "trash-empty", ring: "phone-incoming-call alarm-clock-elapsed phone-outgoing-calling",

@@ -1,0 +1,5 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": { "Category": "System Information", "Description": "A search field of glass in the middle of the screen: programs, files, settings and sums", "Icon": "system-search", "Id": "org.koroui.seven.search", "License": "GPL-2.0-or-later", "Name": "Windows 7 Search", "Version": "1.0" },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -4,15 +4,9 @@ import org.kde.kirigami as Kirigami
 
 Item {
     id: bar
-    // The same glass as the window frame around it (see aurorae() in build.py): its shades and the light on its left run on from the title
-    Rectangle {
-        anchors.fill: parent; opacity: panel.front ? 0.62 : 0.50
-        gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint(panel.glass, "#69ffffff") }
-            GradientStop { position: Math.min(0.9, 12 / Math.max(1, bar.height)); color: Qt.tint(panel.glass, "#52ffffff") }
-            GradientStop { position: 1; color: Qt.tint(panel.glass, "#54ffffff") }
-        }
-    }
+    // The same glass as the window frame around it (see aurorae() in build.py): its streaks and the light on its left run on from the title
+    Rectangle { anchors.fill: parent; opacity: panel.front ? 0.47 : 0.36; color: panel.glass }
+    Image { anchors.fill: parent; source: "streaks.svg"; fillMode: Image.Tile; horizontalAlignment: Image.AlignLeft; verticalAlignment: Image.AlignTop }
     Rectangle {
         width: 34; height: parent.height; opacity: panel.front ? 0.62 : 0.50
         gradient: Gradient {

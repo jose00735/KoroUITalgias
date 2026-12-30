@@ -35,7 +35,9 @@ plasma-apply-lookandfeel -a "$LNF" $reset
 kwriteconfig6 --file kdeglobals --group KDE --key widgetStyle kvantum
 kwriteconfig6 --file kdeglobals --group Icons --key Theme "$ID"
 kwriteconfig6 --file plasmarc --group Theme --key name "$ID"
-k --key library org.kde.kwin.aurorae; k --key theme "__aurorae__svg__$ID"
+# KWin only reads a frame again when its name changes, so an update takes it off for a moment
+[ -n "$reset" ] || { k --key library org.kde.breeze; k --key theme Breeze; reload_kwin; sleep .5; }
+k --key library "$(frame_engine)"; k --key theme "__aurorae__svg__$ID"
 if [ -n "$(fc-list 'Segoe UI')" ]; then
   for f in font menuFont toolBarFont; do kwriteconfig6 --file kdeglobals --group General --key $f "Segoe UI,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"; done
   kwriteconfig6 --file kdeglobals --group General --key smallestReadableFont "Segoe UI,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
@@ -51,7 +53,7 @@ fi
 apply_gtk; apply_feel; apply_apps
 if [ $login = 1 ]; then sudo SKIN_DIR="$here" SKIN_ID=$ID SKIN_FONT="Segoe UI" "$mac/tools/login.sh" install; fi
 # plasmashell only sees new fonts after a restart
-stop_shell; quiet_tray; start_shell
+where=$(desktop_size); stop_shell; quiet_tray; recycle_bin "$where"; start_shell
 shell_script "$here/tools/bar.js" >/dev/null || true
 [ -z "$reset" ] || load_pins
 cp "$here/dist/build" "$STATE/build"

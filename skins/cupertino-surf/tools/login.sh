@@ -5,6 +5,8 @@ set -euo pipefail
 R=${TEST_ROOT:-}; here=${SKIN_DIR:-$(cd "$(dirname "$0")/.." && pwd)}; ID=${SKIN_ID:-CupertinoSurf}; FONT=${SKIN_FONT:-Inter}   # both skins use this script
 [ -n "$R" ] || [ "$EUID" -eq 0 ] || { echo "Needs root" >&2; exit 1; }
 B=$R/var/lib/cupertino-surf; G=$R/var/lib/plasmalogin/.config; DROP=$R/etc/plasmalogin.conf.d/90-cupertino-surf.conf; S=$R/usr/share
+U=$R/etc/systemd/user; WANTS=$U/plasma-login-wayland.target.wants   # only the login screen starts that target
+startup_off() { rm -f "$U/koroui-startup.service" "$WANTS/koroui-startup.service"; rmdir "$WANTS" 2>/dev/null || true; }
 FILES=(kdeglobals plasmarc kcminputrc)
 OURS=("$S/cupertino-surf-login" "$S/fonts/KoroSeven")
 for n in CupertinoSurf KoroSeven; do OURS+=("$S/plasma/desktoptheme/$n" "$S/icons/$n" "$S/icons/${n}Pointer" "$S/color-schemes/$n.colors"); done
@@ -30,10 +32,15 @@ install)
   printf '[Mouse]\ncursorTheme=%sPointer\n' "$ID" > "$G/kcminputrc"
   [ -n "$R" ] || chown -R plasmalogin:plasmalogin "$G"
   printf '[Greeter]\nWallpaperPluginId=org.kde.image\n\n[Greeter][Wallpaper][org.kde.image][General]\nImage=file:///usr/share/cupertino-surf-login/background\n' > "$DROP"; chmod 644 "$DROP"
+  # The speaker and the startup sound
+  startup_off
+  if [ -f "$S/cupertino-surf-login/koroui-startup.service" ]; then
+    mkdir -p "$WANTS"; install -m644 "$S/cupertino-surf-login/koroui-startup.service" "$U/koroui-startup.service"; ln -s ../koroui-startup.service "$WANTS/koroui-startup.service"
+  fi
   echo "Login screen themed. You will see it the next time you log out." ;;
 remove)
   [ -f "$B/complete" ] || { echo "No login screen backup found; nothing changed." >&2; exit 1; }
-  rm -f "$DROP"; for t in "${OURS[@]}"; do rm -rf "$t"; done; old_files
+  startup_off; rm -f "$DROP"; for t in "${OURS[@]}"; do rm -rf "$t"; done; old_files
   for f in "${FILES[@]}"; do if [ -e "$B/config/$f" ]; then cp -a "$B/config/$f" "$G/$f"; elif grep -qxF "$f" "$B/absent"; then rm -f "$G/$f"; fi; done
   if grep -qxF .config "$B/absent"; then rmdir "$G" 2>/dev/null || true; fi
   rmdir "$(dirname "$DROP")" 2>/dev/null || true

@@ -1,0 +1,5 @@
+File=wobblyconfig.kcfg
+ClassName=KorouiWobblyConfig
+NameSpace=KWin
+Singleton=true
+Mutators=true

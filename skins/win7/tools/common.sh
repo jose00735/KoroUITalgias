@@ -1,9 +1,9 @@
 # Shared by install.sh, rollback.sh and skin.sh. The general functions (setk, put, restore_...) come from the Mac skin
 here=${here:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}; mac=$here/../cupertino-surf
 . "$mac/tools/common.sh"
-ID=KoroSeven; LNF=org.koroui.seven.desktop; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/koroui-seven
+ID=KoroSeven; BLUR=8; LNF=org.koroui.seven.desktop; STATE=${XDG_STATE_HOME:-$HOME/.local/state}/koroui-seven
 PARTS=("aurorae/themes/$ID" "plasma/desktoptheme/$ID" "plasma/look-and-feel/$LNF" "icons/$ID" "icons/${ID}Pointer" "color-schemes/$ID.colors" "kwin/tabbox/$ID" "sounds/$ID" "fonts/$ID" "themes/$ID"
-  plasma/plasmoids/org.koroui.seven.{start,clock,showdesktop} plasma/plasmoids/org.koroui.gauges kwin/effects/koroseven_glass)
+  plasma/plasmoids/org.koroui.seven.{start,clock,showdesktop,search} plasma/plasmoids/org.koroui.gauges kwin/effects/{koroseven_glass,cupertinosurf_cube,koroui_dodge})
 for w in "$here"/dist/wallpapers/*/; do [ ! -d "$w" ] || PARTS+=("wallpapers/$(basename "$w")"); done
 built() { [ -f "$here/dist/plasma/look-and-feel/$LNF/metadata.json" ]; }
 assets() { [ -f "$here/assets/theme/theme.json" ]; }
@@ -12,9 +12,9 @@ apply_feel() {
   mkdir -p "$HOME/.icons"; ln -sfn "$DATA/icons/${ID}Pointer" "$HOME/.icons/${ID}Pointer"
   plasma-apply-cursortheme "${ID}Pointer" >/dev/null 2>&1 || kwriteconfig6 --file kcminputrc --group Mouse --key cursorTheme "${ID}Pointer"
   p() { kwriteconfig6 --file kwinrc --group Plugins --type bool --key "$1Enabled" "$2"; }
-  p magiclamp false; p squash true; [ -f "$STATE/blur" ] || p blur true; p slide true; p cupertinosurf_cube false; p koroseven_glass true
+  p magiclamp false; p squash true; p slide false; p cupertinosurf_cube true; p koroseven_glass true; p koroui_dodge true; apply_blur; apply_wobbly
   kwriteconfig6 --file kwinrc --group TabBox --key LayoutName "$ID"
-  reload_kwin; sync_effects
+  chosen_effects write; reload_kwin; sync_effects; chosen_effects apply; fx reconfigureEffect blur; apply_desktops
 }
 apply_gtk() {
   local v; mkdir -p "$CFG/gtk-3.0" "$CFG/gtk-4.0"; rm -f "$CFG/gtk-4.0/gtk.css"
@@ -29,7 +29,8 @@ apply_apps() {
   local f d=$DATA/koroui-seven/controlpanel
   while IFS= read -r f; do put "$here/dist/extras/$f" "$f"; done < <(cd "$here/dist/extras" && find . -type f -printf '%P\n')
   for f in "$here"/dist/apps/controlpanel/*; do case $f in *.desktop) ;; *) put "$f" "koroui-seven/controlpanel/$(basename "$f")";; esac; done
-  put "$mac/tools/blur.sh" koroui-seven/blur.sh; put "$mac/tools/common.sh" koroui-seven/common.sh; chmod +x "$DATA/koroui-seven/blur.sh"
+  for f in blur wobbly; do put "$mac/tools/$f.sh" koroui-seven/$f.sh; chmod +x "$DATA/koroui-seven/$f.sh"; done; put "$mac/tools/common.sh" koroui-seven/common.sh
+  sed -i "s#%h/@REL@/#$DATA/#" "$DATA/systemd/user/plasma-plasmashell.service.d/koroui-seven.conf"
   chmod +x "$d/run.sh"; [ ! -f "$d/koroui-control-panel" ] || chmod +x "$d/koroui-control-panel"
   put "$here/dist/apps/controlpanel/org.koroui.seven.controlpanel.desktop" applications/org.koroui.seven.controlpanel.desktop
   sed -i "s#@DIR@#$d#" "$DATA/applications/org.koroui.seven.controlpanel.desktop"
@@ -39,7 +40,7 @@ apply_apps() {
   while IFS= read -r f; do put "$here/dist/apps/$f" "$f"; done < <(cd "$here/dist/apps" && find konsole yakuake -type f)
   setk yakuakerc Window ShowTitleBar false bool; setk yakuakerc "Desktop Entry" DefaultProfile KoroSevenPrompt.profile
   setk yakuakerc Appearance SkinInstalledWithKns false bool; setk yakuakerc Appearance Skin koroseven
-  setk kdeglobals Sounds Theme "$ID"
+  setk kdeglobals Sounds Theme "$ID"; apply_sounds
   setk kdeglobals "Toolbar style" ToolButtonStyle TextBesideIcon; setk kdeglobals "Toolbar style" ToolButtonStyleOtherToolbars TextBesideIcon
   setk kdeglobals MainToolbarIcons Size 16; setk kdeglobals ToolbarIcons Size 16
   setk dolphinrc General ShowStatusBar FullWidth; setk dolphinrc General ShowZoomSlider true bool
@@ -58,4 +59,21 @@ quiet_tray() {
     kwriteconfig6 --file "$f" "${args[@]}" --key hiddenItems "$(printf '%s\n' $(kreadconfig6 --file "$f" "${args[@]}" --key hiddenItems | tr ',' ' ') org.kde.plasma.{clipboard,brightness,bluetooth,mediacontroller} | sort -u | paste -sd,)"
     kwriteconfig6 --file "$f" "${args[@]}" --key korosevenTray 1
   done < <(awk '/^\[/{g=$0} /^plugin=org\.kde\.plasma\.(private\.)?systemtray$/{print g}' "$f")
+}
+# The Recycle Bin on the desktop. KDE knows such a link: it opens the trash, takes what you drop on it and offers to empty it.
+# desktop_size asks where it goes while Plasma still runs; recycle_bin puts it there while plasmashell is stopped
+desktop_size() { timeout 10 "$QD" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'desktops().forEach(function(d){if(d.screen==0){var g=screenGeometry(0);print("desktop "+d.id+" "+Math.round(g.width)+"x"+Math.round(g.height)+"\n")}})' 2>/dev/null | sed -n 's/^desktop //p' || true; }
+recycle_bin() {
+  local d f id size
+  d=$(xdg-user-dir DESKTOP 2>/dev/null || true); [ -n "$d" ] && [ -d "$d" ] && [ "$(readlink -f "$d")" != "$(readlink -f "$HOME")" ] || return 0
+  # One you already have is used as it is
+  f=$(grep -lxE 'URL(\[\$e\])?=trash:/*' "$d"/*.desktop 2>/dev/null | head -1 || true)
+  if [ -z "$f" ]; then f=$d/recyclebin.desktop; [ ! -e "$f" ] || return 0; cp "$here/src/recyclebin.desktop" "$f"; fi
+  while read -r id size; do
+    [ -z "$id" ] || "$here/tools/firstslot.py" "$CFG/plasma-org.kde.plasma.desktop-appletsrc" "$(basename "$f")" "$id" "$size" || true
+  done <<< "$1"
+}
+no_recycle_bin() { # the other skins have their own trash
+  local d; d=$(xdg-user-dir DESKTOP 2>/dev/null || true)
+  if [ -n "$d" ] && grep -qx 'X-KoroUITalgias=win7' "$d/recyclebin.desktop" 2>/dev/null; then rm -f "$d/recyclebin.desktop"; fi
 }

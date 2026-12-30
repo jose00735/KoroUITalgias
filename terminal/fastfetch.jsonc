@@ -1,0 +1,21 @@
+{
+  "logo": {"source": "arch", "color": {"1": "bright_green", "2": "green"}, "padding": {"top": 1, "left": 2, "right": 3}},
+  "display": {"separator": " ▸ ", "color": {"keys": "bright_green", "title": "bright_green", "output": "green", "separator": "green"}, "bar": {"color": {"elapsed": "bright_green", "total": "green", "border": "green"}}},
+  "modules": [
+    "break",
+    "title",
+    {"type": "custom", "format": "─── SYSTEM ONLINE ───"},
+    {"type": "os", "key": "OS    "},
+    {"type": "kernel", "key": "KERNEL"},
+    {"type": "uptime", "key": "UPTIME"},
+    {"type": "packages", "key": "PKGS  "},
+    {"type": "shell", "key": "SHELL "},
+    {"type": "wm", "key": "WM    "},
+    {"type": "cpu", "key": "CPU   ", "format": "{name}"},
+    {"type": "gpu", "key": "GPU   ", "format": "{name}"},
+    {"type": "memory", "key": "MEMORY"},
+    {"type": "disk", "key": "DISK  ", "folders": "/"},
+    "break",
+    "colors"
+  ]
+}

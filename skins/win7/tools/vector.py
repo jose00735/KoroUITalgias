@@ -5,7 +5,8 @@ A part is a list of layers, bottom first. Lengths are in screen pixels at 100 %.
   ring(paint, inset, r, width)   its outline, drawn inwards
   glow(alpha, reach, outer)      a soft shadow outside the box `hollow`
   shape(d, paint)                any path, only in the piece it is given to (the middle, or a part that is not cut)
-Paint: "#rrggbb", "#rrggbb/0.5" or [(position, color), ...] from top to bottom; across(...) makes it go left to right.
+Paint: "#rrggbb", "#rrggbb/0.5" or [(position, color), ...] from top to bottom; across(...) makes it go left to right;
+streaks(x, y) is the diagonal light of src/streaks.json, starting at that point of the part.
 inset is one number or (left, top, right, bottom); r one number or (top left, top right, bottom right, bottom left)."""
 import json, os
 
@@ -15,6 +16,7 @@ ring = lambda paint, inset=0, r=0, width=1: ("ring", paint, four(inset), four(r)
 glow = lambda alpha, reach, outer=0, hollow=0, r=0, color="#000000": ("glow", alpha, reach, four(outer), four(hollow), four(r), color)
 shape = lambda d, paint, inset=0: ("shape", d, paint)
 across = lambda *stops: ("x", list(stops))
+streaks = lambda x=0, y=0, strength=1: ("streaks", x, y, strength)
 CLEAR = "#000000/0"
 n_ = lambda v: "%g" % round(v, 3)
 
@@ -97,6 +99,14 @@ class Svg:
         if isinstance(p, str):
             c, a = color(p)
             return 'fill="%s"' % c + (' fill-opacity="%s"' % n_(a) if a < 1 else "")
+        if p[0] == "streaks":
+            # The gradient runs at a right angle to the lines and repeats after `width` pixels to the right
+            t, k = light(), light()["lean"]
+            x, y, far = x + p[1], y + p[2], t["width"] / (1 + k * k)
+            text = '<linearGradient id="ID" gradientUnits="userSpaceOnUse" spreadMethod="repeat" x1="%s" y1="%s" x2="%s" y2="%s">' % (n_(x), n_(y), n_(x + far), n_(y - far * k))
+            for q, grey, a in t["rows"]:
+                text += '<stop offset="%s" stop-color="#%02x%02x%02x" stop-opacity="%s"/>' % ("%.5g" % (q / t["width"]), grey, grey, grey, n_(a * p[3]))
+            return 'fill="url(#%s)"' % s._def(text + "</linearGradient>")
         side, stops = (True, p[1]) if isinstance(p, tuple) else (False, p)
         a, b = stops[0][0], stops[-1][0]
         if b <= a:
@@ -201,6 +211,13 @@ class Svg:
             s.hint("hint-stretch-borders", 4, 4)      # gradients must stretch along the edges, not repeat
         with open(fn, "w") as f:
             f.write('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="%s">\n<defs>%s</defs>\n%s\n</svg>\n' % (n_(s.y + 4), "\n".join(s.defs), "\n".join(s.body)))
+
+
+_light = {}
+def light():
+    if not _light:
+        _light.update(json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src/streaks.json"))))
+    return _light
 
 
 # ---- What tools/measure.py found in the original theme

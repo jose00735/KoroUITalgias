@@ -16,10 +16,10 @@ Rectangle {
         { title: "Hardware", items: [["Displays","kcm_kscreen","cupertino-displays"],["Energy\nSaver","kcm_powerdevilprofilesconfig","cupertino-energy"],["Keyboard","kcm_keyboard","cupertino-keyboard"],["Mouse","kcm_mouse","cupertino-mouse"],["Trackpad","kcm_touchpad","cupertino-trackpad"],["Printers &\nScanners","kcm_printer_manager","cupertino-printers"],["Sound","kcm_pulseaudio","cupertino-sound"],["Game\nController","kcm_gamecontroller","cupertino-game"]] },
         { title: "Internet & Wireless", items: [["Internet\nAccounts","kcm_kaccounts","cupertino-accounts"],["Network","kcm_networkmanagement","cupertino-network"],["Bluetooth","kcm_bluetooth","cupertino-bluetooth"],["Sharing","kcm_krdpserver","cupertino-sharing"],["Firewall","kcm_firewall","cupertino-firewall"]] },
         { title: "System", items: [["Users &\nGroups","kcm_users","cupertino-users"],["App Store","kcm_updates","plasmadiscover"],["Date & Time","kcm_clock","cupertino-clock"],["Accessibility","kcm_access","cupertino-accessibility"],["Default\nApps","kcm_componentchooser","cupertino-defaults"],["Startup\nItems","kcm_autostart","cupertino-startup"],["Login\nScreen","kcm_plasmalogin","cupertino-login"],["All\nSettings","","cupertino-all"]] },
-        { title: "Theme", items: [["Icons","kcm_icons","cupertino-icons"],["Pointer","kcm_cursortheme","cupertino-pointer"],["Fonts","kcm_fonts","cupertino-fonts"],["Window\nFrames","kcm_kwindecoration","cupertino-frames"],["Effects","kcm_kwin_effects","cupertino-effects"],["Blur","blur","cupertino-blur"],["Window\nSwitcher","kcm_kwintabbox","cupertino-switcher"],["Shortcuts","kcm_keys","cupertino-shortcuts"]] }
+        { title: "Theme", items: [["Icons","kcm_icons","cupertino-icons"],["Pointer","kcm_cursortheme","cupertino-pointer"],["Fonts","kcm_fonts","cupertino-fonts"],["Window\nFrames","kcm_kwindecoration","cupertino-frames"],["Effects","effects","cupertino-effects"],["Blur","blur","cupertino-blur"],["Window\nSwitcher","kcm_kwintabbox","cupertino-switcher"],["Shortcuts","kcm_keys","cupertino-shortcuts"]] }
     ]
     Component.onCompleted: {
-        const names = {blur: "Blur"};
+        const names = {blur: "Blur", effects: "Effects"};
         for (const row of rows) for (const i of row.items) if (i[1] !== "") names[i[1]] = i[0].replace("\n", " ");
         prefs.setNames(names);
     }

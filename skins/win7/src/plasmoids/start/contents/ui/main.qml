@@ -1,6 +1,8 @@
 // The Start button and the Start menu. Opens with a click or the Meta key.
 import QtQuick
 import QtQuick.Layouts
+import QtCore
+import Qt.labs.folderlistmodel
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.extras as PlasmaExtras
@@ -20,9 +22,30 @@ PlasmoidItem {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source);
+            if (source === bin.ask) bin.heard(String(data.stdout).trim());
             if (source === root.askUsual) root.usual = String(data.stdout).trim().split("\n");
         }
         Component.onCompleted: connectSource(root.askUsual)
+    }
+    // The desktop only looks again at the picture of the Recycle Bin when its file changes, so touch that when the trash fills or is emptied
+    FolderListModel {
+        folder: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation)
+        nameFilters: ["trashrc"]; showDirs: false
+        onDataChanged: bin.restart()
+        onModelReset: bin.restart()
+        onCountChanged: bin.restart()
+    }
+    Timer {
+        id: bin
+        readonly property string ask: "kreadconfig6 --file trashrc --group Status --key Empty --default true"
+        property string empty: ""
+        interval: 250; running: true
+        onTriggered: if (shell.connectedSources.indexOf(ask) < 0) shell.connectSource(ask); else restart();
+        function heard(now) {
+            if (now === empty) return;
+            empty = now;
+            shell.connectSource("sh -c 'd=$(xdg-user-dir DESKTOP); grep -lxE \"URL=trash:/*\" \"$d\"/*.desktop | while IFS= read -r f; do touch \"$f\"; done' # " + now);
+        }
     }
     // Which programs "the file manager" and "the browser" on the taskbar are
     readonly property string askUsual: "xdg-mime query default inode/directory; xdg-mime query default x-scheme-handler/https"

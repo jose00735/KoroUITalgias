@@ -1,7 +1,7 @@
 # Arch package of KoroUITalgias. Build it with ../../make-arch-package.sh, which also makes the skins.
 # With the skins in it, it contains artwork of Apple, and of Microsoft if you gave it your Windows 7 disk: for your own computers only, do not publish the package.
 pkgname=korouitalgias
-pkgver=1.3.0
+pkgver=1.10.0
 pkgrel=1
 pkgdesc='Changes the whole look of Plasma with one click: skins of old desktops, with a player to preview them'
 arch=(x86_64)
@@ -10,11 +10,17 @@ license=(GPL-3.0-or-later custom)
 depends=(plasma-desktop plasma-workspace plasma5support kdeplasma-addons kwin aurorae kvantum kconfig kde-gtk-config
          glib2 gtk3 qt6-declarative kirigami layer-shell-qt qt6-quick3d milou plasma-pa plasma-systemmonitor breeze-icons ksystemstats libksysguard
          inter-font ttf-hack ffmpegthumbs python python-gobject
-         kcmutils kwindowsystem kcoreaddons systemsettings xdg-utils)
+         kcmutils kdecoration ksvg kwindowsystem kcoreaddons systemsettings xdg-utils libepoxy kglobalaccel kdeclarative)
 makedepends=(gcc qt6-base)
 optdepends=('bluez: Speaker Control for a Samsung Sound Tower'
             'konsole: runs the steps that need the password, and is styled like Terminal'
             'dolphin: file manager, styled like Finder'
+            'alacritty: the Matrix terminal'
+            'tmux: the Matrix terminal'
+            'htop: the Matrix terminal'
+            'fastfetch: the Matrix terminal'
+            'otf-ipafont: Japanese signs for the digital rain'
+            'ttf-jetbrains-mono-nerd: the Matrix terminal'
             'yakuake: drop-down terminal, green on black glass'
             'gwenview: image viewer, styled like Preview'
             'vlc: video player, with the picture filling the window'
@@ -23,7 +29,7 @@ optdepends=('bluez: Speaker Control for a Samsung Sound Tower'
             'kscreenlocker: lock screen'
             'imagemagick: make the Windows 7 skin from your own Windows 7 disk'
             'librsvg: make the Windows 7 skin from your own Windows 7 disk'
-            'base-devel: compile the patched apps'
+            'base-devel: compile the patched apps, and the window effects after an update of KWin'
             'git: compile the patched apps')
 provides=(cupertino-surf)
 conflicts=(cupertino-surf)
@@ -32,11 +38,19 @@ install=korouitalgias.install
 options=(!strip !debug)
 
 build() {
+  # The small desktop in the settings of both skins that plays the effects
+  bash "$startdir/../../widgets/compiz/preview/build.sh" "$srcdir/preview"; export PREVIEW="$srcdir/preview"
+  # The effects of Compiz Fusion
+  bash "$startdir/../../widgets/compiz/kwin/build.sh" "$srcdir/effects"
   # The Control Panel of the Windows 7 skin
-  bash "$startdir/../../skins/win7/src/controlpanel/build.sh" "$srcdir/koroui-control-panel" &
+  bash "$startdir/../../skins/win7/src/controlpanel/build.sh" "$srcdir/koroui-control-panel" & local one=$!
+  # Wobbly windows whose glass bends with them
+  bash "$startdir/../../widgets/wobbly/build.sh" "$srcdir/koroui_wobbly.so" & local two=$!
+  # Window frames that stay smooth while resizing
+  bash "$startdir/../../widgets/frame/build.sh" "$srcdir/org.korouitalgias.frame.so"
   # System Preferences of the Mac skin
   bash "$startdir/../../skins/cupertino-surf/src/preferences/build.sh" "$srcdir/koroui-preferences"
-  wait $!
+  wait $one; wait $two
 }
 
 package() {
@@ -44,7 +58,7 @@ package() {
   install -d "$to"/{app,icons,tools,speaker,skins} "$pkgdir/usr/bin"
   cp "$src"/app/main.qml "$to/app/"; cp "$src"/icons/*.svg "$to/icons/"; cp "$src/tools/koroui" "$to/tools/"
   cp "$src/speaker/koroui-speaker" "$to/speaker/"; cp "$src"/{README.md,LICENSE} "$to/"
-  cp -r "$src/skins/original" "$to/skins/"; cp -r "$src/widgets" "$to/"
+  cp -r "$src/skins/original" "$to/skins/"; cp -r "$src/widgets" "$src/terminal" "$to/"
   # Windows 7: ready to use if it was made from your disk on this computer, otherwise "koroui import win7 FOLDER" makes it
   s=$to/skins/win7; install -d "$s"
   cp -r "$src"/skins/win7/{src,tools,build.py,pieces.py,gtk.py,skin.sh,skin.json,install.sh,rollback.sh} "$s/"
@@ -62,12 +76,21 @@ package() {
   ln -s /usr/share/korouitalgias/speaker/koroui-speaker "$pkgdir/usr/bin/koroui-speaker"
   install -m755 "$startdir/cupertino-surf.sh" "$pkgdir/usr/bin/cupertino-surf"
   install -d "$pkgdir/usr/share/plasma/plasmoids"; cp -r "$src/speaker/widget" "$pkgdir/usr/share/plasma/plasmoids/org.koroui.speakercontrol"
+  install -Dm644 "$srcdir/koroui_wobbly.so" "$pkgdir/usr/lib/qt6/plugins/kwin/effects/plugins/koroui_wobbly.so"
+  install -Dm644 "$srcdir/org.korouitalgias.frame.so" "$pkgdir/usr/lib/qt6/plugins/org.kde.kdecoration3/org.korouitalgias.frame.so"
+  for s in "$srcdir"/effects/*.so; do install -Dm644 "$s" "$pkgdir/usr/lib/qt6/plugins/kwin/effects/plugins/$(basename "$s")"; done
+  # KWin lists the effects there are when it starts. Here it finds them whatever skin is on, so changing skins needs no new login
+  install -d "$pkgdir/usr/share/kwin/effects"
+  cp -r "$src/widgets/dodge" "$pkgdir/usr/share/kwin/effects/koroui_dodge"; cp -r "$src/widgets/cube" "$pkgdir/usr/share/kwin/effects/cupertinosurf_cube"
+  cp -r "$src/skins/win7/src/glass" "$pkgdir/usr/share/kwin/effects/koroseven_glass"
   install -Dm644 "$src/icons/korouitalgias.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/korouitalgias.svg"
   install -Dm644 "$src/speaker/widget/contents/icons/koroui-speaker.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/koroui-speaker.svg"
   install -d "$pkgdir"/usr/share/{applications,dbus-1/services,plasma/systemsettings/externalmodules}
   sed 's#@KOROUI@#koroui#' "$src/app/org.koroui.qml.desktop" > "$pkgdir/usr/share/applications/org.koroui.qml.desktop"
   sed 's#@KOROUI@#koroui#' "$src/app/korouitalgias-settings.desktop" > "$pkgdir/usr/share/plasma/systemsettings/externalmodules/korouitalgias.desktop"
   sed 's#@SPEAKER@#/usr/bin/koroui-speaker#' "$src/speaker/org.koroui.Speaker.service" > "$pkgdir/usr/share/dbus-1/services/org.koroui.Speaker.service"
+  install -Dm644 "$src/speaker/51-korouitalgias-speaker.conf" "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/51-korouitalgias-speaker.conf"
+  install -Dm644 "$src/skins/cupertino-surf/src/baloo/korouitalgias.conf" "$pkgdir/usr/lib/systemd/user/kde-baloo.service.d/korouitalgias.conf"
   install -Dm644 "$startdir/korouitalgias.hook" "$pkgdir/usr/share/libalpm/hooks/korouitalgias.hook"
   # The sources may be on a disk that does not keep modes
   find "$pkgdir" -type d -exec chmod 755 {} +; find "$pkgdir" -type f -exec chmod 644 {} +

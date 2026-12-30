@@ -45,6 +45,15 @@
          {
              fullscreenControls = new FullscreenControllerWidget( p_intf, this );
              connect( fullscreenControls, &FullscreenControllerWidget::keyPressed,
+@@ -840,7 +846,7 @@
+ #else
+             float factor = 1.0f;
+ #endif
+-            if( (float)h / factor > screen.height() )
++            if( (float)h / factor > screen.height() && !QuickTime::wanted() ) // quicktimeSize keeps the shape
+             {
+                 w = screen.width();
+                 h = screen.height();
 @@ -1202,6 +1208,7 @@
   */
  void MainInterface::toggleMinimalView( bool b_minimal )

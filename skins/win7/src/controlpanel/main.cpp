@@ -1,5 +1,6 @@
 // Control Panel: one window for all of KDE's settings pages, with an address bar, Back and Forward like in Windows 7.
-//   koroui-control-panel [--qml FOLDER] [PAGE]     PAGE is a settings page such as kcm_mouse, or blur
+//   koroui-control-panel [--qml FOLDER] [PAGE]     PAGE is a settings page such as kcm_mouse, blur or effects
+#include "../../../../widgets/compiz/preview/item.h"
 #include <KCModule>
 #include <KCModuleLoader>
 #include <KPluginMetaData>
@@ -36,8 +37,8 @@ static KPluginMetaData findPage(const QString &id)
     return {};
 }
 
-// The one page that is not KDE's: Blur.qml
-static bool isOwn(const QString &id) { return id == QLatin1String("blur"); }
+// The pages that are not KDE's: Blur.qml and Effects.qml
+static bool isOwn(const QString &id) { return id == QLatin1String("blur") || id == QLatin1String("effects"); }
 
 class Panel : public QWidget
 {
@@ -105,6 +106,7 @@ public:
         if (what.startsWith(QLatin1Char('!'))) { QProcess::startDetached(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), what.mid(1)}); return; }
         if (isOwn(what) || findPage(what).isValid()) go({m_home.value(what, category()), what, false});
     }
+    Q_INVOKABLE void effects() { run(QStringLiteral("kcm_kwin_effects")); }
 Q_SIGNALS:
     void moved();
     void searched();
@@ -204,7 +206,7 @@ private:
         if (!first) setSearch({});
         delete m_frame; m_frame = nullptr; m_module = nullptr;
         if (isOwn(page())) {
-            m_frame = view(m_folder + QStringLiteral("/Blur.qml")); m_place->addWidget(m_frame); m_buttons->hide(); // works at once, so nothing to apply
+            m_frame = view(m_folder + (page() == QLatin1String("blur") ? QStringLiteral("/Blur.qml") : QStringLiteral("/Effects.qml"))); m_place->addWidget(m_frame); m_buttons->hide(); // works at once, so nothing to apply
         } else if (!page().isEmpty()) {
             m_frame = new QWidget; auto *box = new QVBoxLayout(m_frame); box->setContentsMargins(0, 0, 0, 0);
             m_module = KCModuleLoader::loadModule(findPage(page()), m_frame);
@@ -245,7 +247,9 @@ private:
 
 int main(int argc, char **argv)
 {
+    EffectPreview::prepare();
     QApplication app(argc, argv);
+    EffectPreview::add();
     app.setApplicationName(QStringLiteral("koroui-control-panel"));
     app.setApplicationDisplayName(QStringLiteral("Control Panel"));
     app.setDesktopFileName(QStringLiteral("org.koroui.seven.controlpanel"));

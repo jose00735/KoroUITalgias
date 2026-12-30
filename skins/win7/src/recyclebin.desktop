@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Link
+Name=Recycle Bin
+Name[de]=Papierkorb
+Name[es]=Papelera de reciclaje
+Name[fr]=Corbeille
+Name[it]=Cestino
+Name[pt]=Reciclagem
+Name[pt_BR]=Lixeira
+Icon=user-trash-full
+EmptyIcon=user-trash
+URL=trash:/
+X-KoroUITalgias=win7

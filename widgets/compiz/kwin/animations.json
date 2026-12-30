@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Compiz Fusion"
+            },
+            {
+                "Name": "KoroUITalgias"
+            }
+        ],
+        "Category": "KoroUITalgias",
+        "Description": "Burn, Beam Up, Explode, Airplane, Domino and the other animations of Compiz Fusion",
+        "EnabledByDefault": false,
+        "License": "GPL",
+        "Name": "Window Animations (Compiz)"
+    }
+}

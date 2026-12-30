@@ -6,7 +6,7 @@ import json, os, shutil, sys
 from concurrent.futures import ProcessPoolExecutor
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [ROOT + "/tools", ROOT]
-from vector import Svg, across, color, fill, fit, glow, measured, ring, shape
+from vector import Svg, across, color, fill, fit, glow, light, measured, ring, shape, streaks
 ID, NAME, LNF, OUT, A = "KoroSeven", "Windows 7", "org.koroui.seven.desktop", ROOT + "/dist", ROOT + "/assets/"
 NONE = []
 
@@ -38,6 +38,12 @@ def glass():
         return "#%06x" % (json.load(open(A + "theme/glass.json"))["ColorizationColor"] & 0xffffff)
     except (OSError, KeyError):
         return "#74b8fc"
+
+
+# The glass of window frames and of the rows below them, the way Windows mixed it: 41 % of its color over 10 % of white
+CLEAR_GLASS, IDLE_GLASS, FULL_GLASS = .47, .36, .12      # opacity: in front, behind, and what a maximized window adds
+def pane():
+    return mix(glass(), "#ffffff", .126)
 
 
 # ---- Shapes used in several places
@@ -94,27 +100,33 @@ SIDE, TITLE, PAD, R = 8, 30, 16, 7            # border, title bar, room for the 
 def aurorae():
     d, s = mk("aurorae/themes/" + ID), Svg()
     tint = glass()
-    for state, a, dark, white, sh in (("", .62, "#0a182c/0.82", .62, .62), ("-inactive", .50, "#0a182c/0.48", .50, .34)):
+    for state, a, dark, white, sh in (("", CLEAR_GLASS, "#0a182c/0.82", .62, .62), ("-inactive", IDLE_GLASS, "#0a182c/0.48", .50, .34)):
         cl, ct, cb = PAD + SIDE + 34, PAD + TITLE + 20, PAD + SIDE + 34
-        w, h = cl * 2 + 40, ct + cb + 40
+        cr = PAD + SIDE + 2      # narrow: the streaks cannot run on into this corner, because windows differ in width
+        # The edges are tiles, as long as the streaks need to start again; so nothing else may change along them
+        w, h = cl + cr + light()["width"], ct + cb + round(light()["width"] / light()["lean"])
         q, hole = (PAD,) * 4, (PAD + SIDE, PAD + TITLE, PAD + SIDE, PAD + SIDE)
         # The glass itself is an outline as thick as the frame
         body = lambda p: ("ring", p, q, (R,) * 4, (SIDE, TITLE, SIDE, SIDE))
-        top, low = mix(tint, "#ffffff", .60), mix(tint, "#ffffff", .32)
+        body_ = "%s/%.2f" % (pane(), a)
         layers = [glow(sh, 12,      # whole pixels, or the tiles leave a hairline across the title
                         (2, 6, 2, 0), q, R),
-                  body([(PAD, "%s/%.2f" % (top, a)), (PAD + TITLE * 1.4, "%s/%.2f" % (low, a)), (h - PAD, "%s/%.2f" % (mix(tint, "#ffffff", .42), a))]),
+                  body(body_),
+                  body(streaks(PAD, PAD)),
                   body(across((PAD, "#ffffff/%.2f" % (white * .62)), (PAD + 14, "#ffffff/%.2f" % (white * .42)), (cl, "#ffffff/0"))),
-                  body([(PAD, "#ffffff/%.2f" % (white * .55)), (PAD + 11, "#ffffff/%.2f" % (white * .22)), (PAD + 15, "#ffffff/0.04"), (PAD + TITLE, "#ffffff/0")]),
+                  body([(PAD, "#ffffff/%.2f" % (white * .40)), (PAD + 11, "#ffffff/%.2f" % (white * .10)), (PAD + 15, "#ffffff/0.02"), (PAD + TITLE, "#ffffff/0")]),
                   ring("#ffffff/%.2f" % white, PAD + 1, R - 1), ring(dark, PAD, R),
                   # No line under the title: the glass runs on into the address row of Explorer and the Control Panel
                   ring("#ffffff/0.55", (hole[0] - 2, hole[1], hole[2] - 2, hole[3] - 2), (0, 0, 1.5, 1.5), (1, 0, 1, 1)), ring("#14283f/0.66" if not state else "#14283f/0.40", (hole[0] - 1, hole[1], hole[2] - 1, hole[3] - 1), (0, 0, .5, .5), (1, 0, 1, 1))]
-        s.nine("decoration" + state, w, h, (cl, ct, cl, cb), layers, mid="-center")
-        s.one("decoration-maximized%s-center" % state, 16, 24, [fill([(0, "%s/%.2f" % (top, a + .12)), (24, "%s/%.2f" % (low, a + .12))]), fill([(0, "#ffffff/0.28"), (11, "#ffffff/0.10"), (13, "#ffffff/0")])])
+        s.nine("decoration" + state, w, h, (cl, ct, cr, cb), layers, mid="-center")
+        s.one("decoration-maximized%s-center" % state, light()["width"], 64, [fill("%s/%.2f" % (pane(), a + FULL_GLASS)), fill(streaks()), fill([(0, "#ffffff/0.22"), (11, "#ffffff/0.06"), (15, "#ffffff/0")])])
+        s.hint("decoration-maximized%s-hint-tile-center" % state, 4, 4)
     s.nine("mask", 48, 48, 12, [fill("#000000", 0, R)], mid="-center")
-    s.hint("hint-stretch-borders", 4, 4)
     s.save(d + "/decoration.svg")
 
+    # For the programs whose first row is glass, too: Explorer, the Control Panel and Kororythm. `side` and `title` are what the
+    # frame takes at the left and at the top, where the streaks start
+    wr("aurorae/themes/%s/glass.json" % ID, json.dumps(dict(color=pane(), active=CLEAR_GLASS, inactive=IDLE_GLASS, maximized=FULL_GLASS, side=SIDE, title=TITLE, titleMaximized=TITLE - 2, streaks={k: light()[k] for k in ("width", "lean", "rows")})))
     H, INK = 19, "#4a4d5c"
     def sign(kind, w):
         """Symbol of a window button: white with a dark rim"""
@@ -151,7 +163,10 @@ def aurorae():
             rim, white = sign(kind, bw)
             for q in range(len(rim)):
                 layers += [("shape", rim[q], "%s/%s" % (INK, "0.9" if not idle else "0.6")), ("shape", white[q], [(4, "#ffffff"), (14, "#e4e6ea" if not idle else "#ffffff/0.9")])]
-            b.one(state + "-center", bw, H, layers)
+            # The frame engine gives the program's icon the height of these buttons and puts it in their middle. So they are as
+            # high as the title, empty below what is drawn, and the icon is in the middle of the title bar
+            layers = [(v[0], v[1], (*v[2][:3], v[2][3] + TITLE - 2 - H), *v[3:]) if v[0] in ("fill", "ring") else v for v in layers]
+            b.one(state + "-center", bw, TITLE - 2, layers)
         b.save("%s/%s.svg" % (d, kind))
     # Holes in the symbols need the even-odd rule
     for kind in ("maximize", "restore"):
@@ -180,12 +195,12 @@ BorderLeft=%d
 BorderRight=%d
 BorderBottom=%d
 TitleEdgeTop=1
-TitleEdgeBottom=4
+TitleEdgeBottom=1
 TitleEdgeLeft=8
 TitleEdgeRight=6
 TitleBorderLeft=6
 TitleBorderRight=6
-TitleHeight=25
+TitleHeight=28
 ButtonWidth=18
 ButtonWidthMinimize=28
 ButtonWidthMaximizeRestore=26
@@ -199,10 +214,10 @@ PaddingBottom=%d
 PaddingLeft=%d
 PaddingRight=%d
 TitleEdgeTopMaximized=0
-TitleEdgeBottomMaximized=1
+TitleEdgeBottomMaximized=0
 TitleEdgeLeftMaximized=4
 TitleEdgeRightMaximized=2
-""" % (SIDE, SIDE, SIDE, H, PAD, PAD, PAD, PAD))
+""" % (SIDE, SIDE, SIDE, TITLE - 2, PAD, PAD, PAD, PAD))
     m = json.loads(meta(ID, "Glass window frames", "Plasma 6 Window Decorations", KPackageStructure="aurorae"))
     m["KPlugin"]["ServiceTypes"] = ["aurorae"]
     wr("aurorae/themes/%s/metadata.json" % ID, json.dumps(m, indent=2))
@@ -236,10 +251,16 @@ def plasma():
     s = Svg()
     even = mix(tint, "#3c2a3c", .68)     # measured on real taskbars: about 40 % of a dark, slightly warm grey
     for p, flip in (("", 0), ("north", 1)):
-        y = (lambda v: 40 - v) if flip else (lambda v: v)
+        # At the bottom of the screen the middle is a tile with the streaks, higher than any taskbar; the rest of it is cut off
+        w0, h0 = (24, 40) if flip else (6 + light()["width"], 160)
+        y = (lambda v: h0 - v) if flip else (lambda v: v)
         order = lambda *v: sorted(((y(a), c) for a, c in v), key=lambda q: q[0])
-        line = lambda n, c: fill(c, (0, 40 - n - 1, 0, n) if flip else (0, n, 0, 40 - n - 1))
-        s.nine(p, 24, 40, (3, 3, 3, 3), [fill(even + "/0.41"), fill(order((1, "#ffffff/0.10"), (8, "#ffffff/0.02"), (40, "#ffffff/0"))), line(0, "#0c1a2e/0.72"), line(1, "#ffffff/0.38")], mid="center" if not p else "-center")
+        line = lambda n, c: fill(c, (0, h0 - n - 1, 0, n) if flip else (0, n, 0, h0 - n - 1))
+        layers = [fill(even + "/0.41"), fill(order((1, "#ffffff/0.10"), (8, "#ffffff/0.02"), (40, "#ffffff/0"))), line(0, "#0c1a2e/0.72"), line(1, "#ffffff/0.38")]
+        if not flip:
+            layers.append(shape("M3 3H%dV%dH3Z" % (w0 - 3, h0 - 3), streaks()))
+        s.nine(p, w0, h0, (3, 3, 3, 3), layers, mid="center" if not p else "-center")
+    s.hint("hint-tile-center", 4, 4)
     s.nine("mask", 24, 24, 4, [fill("#000000")], mid="-center")
     s.margins("", 0, 2, 0, 0)
     s.margins("north-", 0, 0, 0, 2)

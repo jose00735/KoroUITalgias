@@ -27,7 +27,7 @@ APPS = {
     # Buttons with a picture that Explorer knows
     "edit-delete": "89", "configure": "114", "dialog-ok-apply": "sud:2"}
 PLACES = {
-    "folder inode-directory folder-blue folder-yellow": "3", "folder-open": "5", "user-home folder-home": "123", "user-desktop folder-desktop": "183", "folder-documents folder-text": "112", "folder-download folder-downloads": "184", "folder-music folder-sound": "108",
+    "folder inode-directory": "3", "folder-open": "5", "user-home folder-home": "123", "user-desktop folder-desktop": "183", "folder-documents folder-text": "112", "folder-download folder-downloads": "184", "folder-music folder-sound": "108",
     "folder-pictures folder-image folder-images": "113", "folder-videos folder-video": "189", "folder-games": "186", "folder-favorites folder-bookmark": "115", "folder-saved-search folder-recent document-open-recent": "18", "folder-publicshare folder-public": "178",
     "folder-remote folder-network network-server": "28x25", "user-trash trash-empty": "55", "user-trash-full trash-full": "54", "folder-tar folder-zip": "174", "start-here start-here-kde": "shellbrd:1077", "folder-library": "1023"}
 MIMES = {
@@ -83,6 +83,11 @@ def icons():
         subprocess.run(["magick", j[0], "-filter", "Lanczos", "-resize", "%dx%d" % (j[1], j[1]), "-strip", "PNG32:" + j[2]], check=True)
     with ThreadPoolExecutor(10) as ex:
         list(ex.map(scale, jobs))
+    # The colors of folders; the yellow one is the folder itself
+    import sys
+    sys.path.insert(0, b.ROOT + "/../cupertino-surf/tools")
+    from foldercolors import tint
+    tint(base + "/places", 48, ("yellow",), .55)
     # Breeze's own pictures for the file types and settings that are not listed here: KDE tries the general name before other themes
     extra = set()
     for f in glob.glob("/usr/share/icons/breeze/mimetypes/*/*.svg") + glob.glob("/usr/share/icons/breeze/preferences/*/*.svg"):
@@ -308,7 +313,7 @@ SOUNDS = {
     "desktop-login service-login": "Windows Logon Sound", "desktop-logout service-logout": "Windows Logoff Sound", "bell bell-window-system message": "Windows Ding", "dialog-information": "Windows Balloon", "dialog-warning dialog-question": "Windows Exclamation",
     "dialog-error dialog-error-serious dialog-error-critical": "Windows Critical Stop", "message-new-instant message-attention message-highlight message-contact-in": "Windows Notify", "message-new-email": "Windows Notify", "device-added power-plug": "Windows Hardware Insert",
     "device-removed power-unplug": "Windows Hardware Remove", "battery-low": "Windows Battery Low", "battery-caution": "Windows Battery Critical", "battery-full completion-success complete-download complete-media-burn": "Windows Print complete", "completion-fail": "Windows Hardware Fail",
-    "completion-partial": "Windows Information Bar", "trash-empty": "Windows Recycle", "audio-volume-change": "Windows Default", "phone-incoming-call alarm-clock-elapsed": "Windows Ringin", "phone-outgoing-calling": "Windows Ringout", "theme-demo": "tada", "outcome-success": "Windows Balloon", "outcome-failure": "Windows Error"}
+    "completion-partial": "Windows Information Bar", "trash-empty": "Windows Recycle", "audio-volume-change": "Windows Default", "phone-incoming-call alarm-clock-elapsed": "Windows Ringin", "phone-outgoing-calling": "Windows Ringout", "dialog-warning-auth": "Windows User Account Control", "message-contact-out message-sent-instant": "Windows Notify", "media-insert-request": "Windows Balloon", "complete-media-error": "Windows Error", "theme-demo": "tada", "outcome-success": "Windows Balloon", "outcome-failure": "Windows Error"}
 
 
 def media():
@@ -353,7 +358,7 @@ def package():
     user = next((f for f in (A + "users/user.bmp", *glob.glob(A + "users/*/*.bmp")) if os.path.exists(f)), None)
     face = b.OUT + "/user.png"
     subprocess.run(["magick", user, "-strip", "PNG32:" + face], check=True) if user else None
-    for n in ("start", "clock", "showdesktop"):
+    for n in ("start", "clock", "showdesktop", "search"):
         t = tree(src + "/plasmoids/" + n, "plasma/plasmoids/org.koroui.seven." + n)
     d = OUT + "/plasma/plasmoids/org.koroui.seven.start/contents/images"
     os.makedirs(d)
@@ -406,18 +411,38 @@ def package():
         shutil.copyfile(face, t + "user.png")
         shutil.copyfile(brand, t + "brand.png")
         shutil.copyfile(OUT + "/logon", t + "background")
+    # The sound of a starting Windows is not among the sound files but inside imageres.dll. Script and unit: those of the Mac skin
+    mac, sound = b.ROOT + "/../cupertino-surf", A + "pictures/imageres/wave-5080.wav"
+    os.makedirs(OUT + "/startup", exist_ok=True)
+    for d in ("login", "startup"):
+        shutil.copy(mac + "/tools/startup.py", OUT + "/" + d)
+        shutil.copyfile(sound if os.path.exists(sound) else A + "sounds/Windows Logon Sound.wav", OUT + "/%s/startup.wav" % d)
+    shutil.copy(mac + "/src/shell/startupsound.conf", OUT + "/startup/")
+    shutil.copy(mac + "/src/shell/koroui-startup.service", OUT + "/login/")
     os.unlink(OUT + "/logon")
     os.unlink(face)
     os.makedirs(OUT + "/extras/dbus-1/services", exist_ok=True)
     shutil.copy(b.ROOT + "/../cupertino-surf/src/shell/org.kde.LogoutPrompt.service", OUT + "/extras/dbus-1/services/")
     # Keeps the glass of window frames steady, see its main.js
     tree(src + "/glass", "kwin/effects/koroseven_glass")
+    # The cube and the dodging windows are the same in both skins
+    for n, i in (("cube", "cupertinosurf_cube"), ("dodge", "koroui_dodge")):
+        tree(b.ROOT + "/../../widgets/" + n, "kwin/effects/" + i)
+    # The volume pop-up, and the file that points Plasma to it
+    tree(src + "/osd", "extras/koroui-seven/qml")
+    os.makedirs(OUT + "/extras/systemd/user/plasma-plasmashell.service.d", exist_ok=True)
+    shutil.copy(src + "/plasmashell.conf", OUT + "/extras/systemd/user/plasma-plasmashell.service.d/koroui-seven.conf")
     # The Control Panel: its window is compiled; without a compiler or on another computer the package brings it
     t = tree(src + "/controlpanel", "apps/controlpanel")
+    for f in glob.glob(b.ROOT + "/../../widgets/compiz/page/*.*"):  # its page of window effects
+        shutil.copy(f, t)
     tree(src + "/kxmlgui5", "apps/kxmlgui5")
     for d in ("yakuake", "konsole"):
         tree(src + "/" + d, "apps/" + d)
-    b.wr("apps/controlpanel/glass", tint + "\n")
+    b.wr("apps/controlpanel/glass", b.pane() + "\n")
+    row = b.Svg()       # the streaks of the title go on in the row below it
+    row._piece("row", [b.fill(b.streaks(-b.SIDE, -b.TITLE))], 0, 0, b.light()["width"], 120, (0, 0, b.light()["width"], 120), (0,) * 4, True)
+    b.wr("apps/controlpanel/streaks.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="120"><defs>%s</defs>%s</svg>\n' % (b.light()["width"], "".join(row.defs), "".join(row.body)))
     for f in ("main.cpp", "build.sh"):
         os.unlink(t + f)
     done = "/usr/lib/korouitalgias/koroui-control-panel"

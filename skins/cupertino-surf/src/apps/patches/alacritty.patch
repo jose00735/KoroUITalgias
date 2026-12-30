@@ -1,0 +1,179 @@
+--- a/src/platform_impl/linux/wayland/state.rs
++++ b/src/platform_impl/linux/wayland/state.rs
+@@ -29,6 +29,7 @@
+     PointerConstraintsState, RelativePointerState, TextInputState, WinitPointerData,
+     WinitPointerDataExt, WinitSeatState,
+ };
++use crate::platform_impl::wayland::types::background_effect::BackgroundEffectManager;
+ use crate::platform_impl::wayland::types::kwin_blur::KWinBlurManager;
+ use crate::platform_impl::wayland::types::wp_fractional_scaling::FractionalScalingManager;
+ use crate::platform_impl::wayland::types::wp_viewporter::ViewporterState;
+@@ -106,6 +107,9 @@
+     /// Fractional scaling manager.
+     pub fractional_scaling_manager: Option<FractionalScalingManager>,
+ 
++    /// Background effect manager, the successor of KWin's blur manager.
++    pub background_effect_manager: Option<BackgroundEffectManager>,
++
+     /// KWin blur manager.
+     pub kwin_blur_manager: Option<KWinBlurManager>,
+ 
+@@ -176,6 +180,7 @@
+             window_events_sink: Default::default(),
+             viewporter_state,
+             fractional_scaling_manager,
++            background_effect_manager: BackgroundEffectManager::new(globals, queue_handle).ok(),
+             kwin_blur_manager: KWinBlurManager::new(globals, queue_handle).ok(),
+ 
+             seats,
+--- a/src/platform_impl/linux/wayland/types/background_effect.rs
++++ b/src/platform_impl/linux/wayland/types/background_effect.rs
+@@ -0,0 +1,65 @@
++//! Handling of blur through `ext-background-effect-v1`, which KWin offers since Plasma 6.8 instead
++//! of its own blur protocol.
++
++use sctk::reexports::client::globals::{BindError, GlobalList};
++use sctk::reexports::client::protocol::wl_surface::WlSurface;
++use sctk::reexports::client::{delegate_dispatch, Connection, Dispatch, Proxy, QueueHandle};
++use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
++use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
++
++use sctk::globals::GlobalData;
++
++use crate::platform_impl::wayland::state::WinitState;
++
++/// Background effect manager.
++#[derive(Debug, Clone)]
++pub struct BackgroundEffectManager {
++    manager: ExtBackgroundEffectManagerV1,
++}
++
++impl BackgroundEffectManager {
++    pub fn new(
++        globals: &GlobalList,
++        queue_handle: &QueueHandle<WinitState>,
++    ) -> Result<Self, BindError> {
++        let manager = globals.bind(queue_handle, 1..=1, GlobalData)?;
++        Ok(Self { manager })
++    }
++
++    pub fn effect(
++        &self,
++        surface: &WlSurface,
++        queue_handle: &QueueHandle<WinitState>,
++    ) -> ExtBackgroundEffectSurfaceV1 {
++        self.manager.get_background_effect(surface, queue_handle, ())
++    }
++}
++
++impl Dispatch<ExtBackgroundEffectManagerV1, GlobalData, WinitState> for BackgroundEffectManager {
++    fn event(
++        _: &mut WinitState,
++        _: &ExtBackgroundEffectManagerV1,
++        _: <ExtBackgroundEffectManagerV1 as Proxy>::Event,
++        _: &GlobalData,
++        _: &Connection,
++        _: &QueueHandle<WinitState>,
++    ) {
++        // Only tells whether blur is on at the moment. The region is kept for when it is again.
++    }
++}
++
++impl Dispatch<ExtBackgroundEffectSurfaceV1, (), WinitState> for BackgroundEffectManager {
++    fn event(
++        _: &mut WinitState,
++        _: &ExtBackgroundEffectSurfaceV1,
++        _: <ExtBackgroundEffectSurfaceV1 as Proxy>::Event,
++        _: &(),
++        _: &Connection,
++        _: &QueueHandle<WinitState>,
++    ) {
++        unreachable!("no events defined for ext_background_effect_surface_v1");
++    }
++}
++
++delegate_dispatch!(WinitState: [ExtBackgroundEffectManagerV1: GlobalData] => BackgroundEffectManager);
++delegate_dispatch!(WinitState: [ExtBackgroundEffectSurfaceV1: ()] => BackgroundEffectManager);
+--- a/src/platform_impl/linux/wayland/types/mod.rs
++++ b/src/platform_impl/linux/wayland/types/mod.rs
+@@ -1,5 +1,6 @@
+ //! Wayland protocol implementation boilerplate.
+ 
++pub mod background_effect;
+ pub mod cursor;
+ pub mod kwin_blur;
+ pub mod wp_fractional_scaling;
+--- a/src/platform_impl/linux/wayland/window/state.rs
++++ b/src/platform_impl/linux/wayland/window/state.rs
+@@ -28,6 +28,7 @@
+ use sctk::shm::slot::SlotPool;
+ use sctk::shm::Shm;
+ use sctk::subcompositor::SubcompositorState;
++use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur::OrgKdeKwinBlur;
+ 
+ use crate::cursor::CustomCursor as RootCustomCursor;
+@@ -35,6 +36,7 @@
+ use crate::error::{ExternalError, NotSupportedError};
+ use crate::platform_impl::wayland::logical_to_physical_rounded;
+ use crate::platform_impl::wayland::types::cursor::{CustomCursor, SelectedCursor};
++use crate::platform_impl::wayland::types::background_effect::BackgroundEffectManager;
+ use crate::platform_impl::wayland::types::kwin_blur::KWinBlurManager;
+ use crate::platform_impl::{PlatformCustomCursor, WindowId};
+ use crate::window::{CursorGrabMode, CursorIcon, ImePurpose, ResizeDirection, Theme};
+@@ -143,6 +145,8 @@
+ 
+     viewport: Option<WpViewport>,
+     fractional_scale: Option<WpFractionalScaleV1>,
++    background_effect: Option<ExtBackgroundEffectSurfaceV1>,
++    background_effect_manager: Option<BackgroundEffectManager>,
+     blur: Option<OrgKdeKwinBlur>,
+     blur_manager: Option<KWinBlurManager>,
+ 
+@@ -184,6 +188,8 @@
+             .map(|fsm| fsm.fractional_scaling(window.wl_surface(), queue_handle));
+ 
+         Self {
++            background_effect: None,
++            background_effect_manager: winit_state.background_effect_manager.clone(),
+             blur: None,
+             blur_manager: winit_state.kwin_blur_manager.clone(),
+             compositor,
+@@ -1080,6 +1086,26 @@
+     /// Make window background blurred
+     #[inline]
+     pub fn set_blur(&mut self, blurred: bool) {
++        if let Some(manager) = self.background_effect_manager.as_ref() {
++            if blurred && self.background_effect.is_none() {
++                // The compositor clips the region to the surface, so it stays right when resizing.
++                match Region::new(&*self.compositor) {
++                    Ok(region) => {
++                        region.add(0, 0, i32::MAX, i32::MAX);
++                        let effect = manager.effect(self.window.wl_surface(), &self.queue_handle);
++                        effect.set_blur_region(Some(region.wl_region()));
++                        self.background_effect = Some(effect);
++                    },
++                    Err(_) => warn!("Failed to blur the window background."),
++                }
++            } else if !blurred {
++                if let Some(effect) = self.background_effect.take() {
++                    effect.destroy();
++                }
++            }
++            return;
++        }
++
+         if blurred && self.blur.is_none() {
+             if let Some(blur_manager) = self.blur_manager.as_ref() {
+                 let blur = blur_manager.blur(self.window.wl_surface(), &self.queue_handle);
+@@ -1149,6 +1175,10 @@
+ 
+ impl Drop for WindowState {
+     fn drop(&mut self) {
++        if let Some(effect) = self.background_effect.take() {
++            effect.destroy();
++        }
++
+         if let Some(blur) = self.blur.take() {
+             blur.release();
+         }

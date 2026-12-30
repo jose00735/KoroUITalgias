@@ -50,9 +50,11 @@ public:
 protected:
     void paintEvent( QPaintEvent * ) Q_DECL_OVERRIDE;
     void mousePressEvent( QMouseEvent * ) Q_DECL_OVERRIDE;
+    void mouseMoveEvent( QMouseEvent * ) Q_DECL_OVERRIDE;
     void mouseDoubleClickEvent( QMouseEvent * ) Q_DECL_OVERRIDE;
 private:
     QWidget *host;
+    QPoint grab;
 };
 
 /// Where the window can be taken by its edges, also over the video
@@ -95,9 +97,9 @@ private:
     QuickTimeEdges edges;
     QuickTimeStrip *strip;
     QuickTimePanel *panel;
-    QTimer watch;
+    QTimer watch, settle;
     QElapsedTimer still;
     QPoint pointer;
-    bool video;
+    bool video, grown;   // grown: a video just started and sets the size
 };
 #endif

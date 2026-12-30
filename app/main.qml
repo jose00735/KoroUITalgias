@@ -22,6 +22,8 @@ Window {
     property var job: null
     property bool waiting: false        // a change was asked for and has not finished
     property string notice: ""
+    property bool matrixOn: false
+    property bool keepWallpaper: false
     readonly property var skin: skins[current] ?? null
     readonly property var parts: skin?.parts ?? []
     readonly property var part: parts[scene] ?? null
@@ -50,6 +52,8 @@ Window {
             const first = win.skins.length === 0;
             win.skins = o.skins;
             win.speakerShown = o.speaker;
+            win.matrixOn = o.matrix;
+            win.keepWallpaper = o.keepWallpaper;
             if (first) {
                 const used = o.skins.findIndex(s => s.active && s.id !== "original");
                 win.choose(Math.max(0, used));
@@ -349,9 +353,34 @@ Window {
                 }
                 Text { visible: win.notice !== ""; width: parent.width; wrapMode: Text.Wrap; text: win.notice; textFormat: Text.PlainText; color: "white"; font.pixelSize: 12; maximumLineCount: 5; elide: Text.ElideRight }
                 Push {
-                    text: win.speakerShown ? "Remove Speaker Control" : "Add Speaker Control"
+                    text: win.speakerShown ? "Remove the Sound widget" : "Add the Sound widget"
                     enabled: !win.waiting
                     onClicked: shell.run("speaker " + (win.speakerShown ? "remove" : "add"), () => win.look())
+                }
+                // Installing it needs the password, so that happens in a terminal
+                Push {
+                    text: win.matrixOn ? "Remove the Matrix terminal" : "Add the Matrix terminal"
+                    enabled: !win.waiting
+                    onClicked: shell.run(win.matrixOn ? "matrix remove" : "terminal matrix", () => win.look())
+                }
+                Item {
+                    id: keep
+                    width: parent.width; height: 24
+                    activeFocusOnTab: true
+                    function toggle() { shell.run("wallpaper " + (win.keepWallpaper ? "skin" : "keep"), () => win.look()); }
+                    Keys.onReturnPressed: toggle()
+                    Rectangle {
+                        id: box
+                        anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; radius: 5
+                        color: win.keepWallpaper ? win.accent : "transparent"; border { width: keep.activeFocus ? 2 : 1; color: win.keepWallpaper || keep.activeFocus ? win.accent : "#8b929a" }
+                        Text { anchors.centerIn: parent; visible: win.keepWallpaper; text: "✓"; color: "#1b1e22"; font { pixelSize: 13; bold: true } }
+                    }
+                    Text { anchors { left: box.right; leftMargin: 9; verticalCenter: parent.verticalCenter } text: "Keep my wallpaper"; color: "#d5dade"; font.pixelSize: 13 }
+                    MouseArea { anchors.fill: parent; onClicked: keep.toggle() }
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: "Keep my wallpaper when the skin changes"
+                    Accessible.checked: win.keepWallpaper
+                    Accessible.onToggleAction: toggle()
                 }
             }
         }
